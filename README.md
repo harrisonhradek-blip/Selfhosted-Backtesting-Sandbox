@@ -15,10 +15,34 @@ This is a local, single-market paper-trading and historical replay tool. It does
 - Previews buy or sell limit orders at a chart price. Drag the entry, stop-loss, and take-profit levels, set units, then confirm; confirmed orders remain visible in the chart until filled or cancelled. Sell orders require enough open EUR units.
 - Tracks simulated balance, equity, open positions, and outstanding orders. Historical candles trigger pending limit orders and close positions when their stop or target is reached.
 - Saves the paper account, positions, and orders in the browser's local storage.
+- Provides chart drawings for trendlines, horizontal lines, rays, vertical lines, and rectangles, with per-range persistence and undo/redo.
+
+## Drawing tools
+
+Use the vertical toolbar inside the chart. Choose two points by dragging or clicking twice for rectangles, trendlines, and rays. Horizontal and vertical lines use one click. Select a drawing to move or edit it; use its handles to resize it. Double-click a tool to keep it selected for repeated drawings. The magnet toggle snaps to nearby bar prices.
+
+- **Rectangle:** a filled and bordered range box that stays aligned to bars and prices.
+- **Trendline:** a finite straight segment from its first point to its second.
+- **Horizontal line:** a price level across the full chart, independent of horizontal pan and zoom.
+- **Ray:** starts at its origin, points through its second point, and continues in that direction to the chart edge.
+- **Vertical line:** spans the chart height at a whole-bar position and is independent of vertical price movement.
+
+| Shortcut | Action |
+| --- | --- |
+| Alt+T / Alt+H / Alt+R / Alt+V / Alt+B | Trendline / horizontal / ray / vertical / rectangle |
+| Esc | Cancel drawing or deselect |
+| Delete / Backspace | Delete selected drawing |
+| Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z / Ctrl/Cmd+Y | Undo / redo drawings |
+
+Drawings save in local storage under the selected date range and are independent of paper-account resets. They use the chart's linear price scale; logarithmic scale is unsupported.
+
+Optional checks require Node.js. Run unit tests with `node --test`. The Playwright browser check is development-only: run `npm install`, install a Playwright Chromium browser with `npx playwright install chromium`, then run `npm run test:e2e`. It starts Flask when Python is available; otherwise it serves the real page template and static assets through a local Node harness. The candle API is intercepted with synthetic data. The application itself still runs with Python only. On localhost, `window.__drawings` exposes drawing and toolbar state for development checks.
+
+Manual checklist: create each tool by its supported gestures; select, move, resize and restyle drawings; undo and redo changes; reload and change date ranges; pan, zoom, and step replay with drawings in the future area; verify order overlays and the limit-order + button remain usable.
 
 ## Requirements
 
-Python is the only development/runtime requirement. The chart library is included locally; Node.js and a CDN are not used.
+Python is the only runtime requirement. The chart library is included locally with no CDN; Node.js is needed only for the optional drawing tests.
 
 ### Windows (PowerShell)
 

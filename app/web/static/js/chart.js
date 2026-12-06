@@ -33,6 +33,67 @@
     const limitAdd = document.getElementById('limit-add');
     const limitMenu = document.getElementById('limit-menu');
     const chartStage = document.querySelector('.chart-stage');
+    const chartLayout = document.querySelector('.chart-layout');
+    const sidebarToggle = document.getElementById('sidebar-toggle');
+    sidebarToggle.addEventListener('click', function () {
+        const collapsed = chartLayout.classList.toggle('sidebar-collapsed');
+        sidebarToggle.setAttribute('aria-expanded', String(!collapsed));
+        sidebarToggle.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+        sidebarToggle.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    });
+    const timeframeButton = document.getElementById('change-timeframe');
+    const settingsButton = document.getElementById('settings-button');
+    const settingsMenu = document.getElementById('settings-menu');
+    const darkModeToggle = document.getElementById('dark-mode-toggle');
+    const resetAccountButton = document.getElementById('reset-account-button');
+    const resetAccountDialog = document.getElementById('reset-account-dialog');
+    const cancelResetAccount = document.getElementById('cancel-reset-account');
+    const confirmResetAccount = document.getElementById('confirm-reset-account');
+    const savedRangeKey = 'eurusd-chart-range-v1';
+    const darkModeKey = 'eurusd-dark-mode-v1';
+    let hasLoadedRange = false;
+    try { darkModeToggle.checked = localStorage.getItem(darkModeKey) === 'true'; } catch (_) {}
+    document.body.classList.toggle('dark-mode', darkModeToggle.checked);
+    timeframeButton.addEventListener('click', function () {
+        startCard.hidden = false;
+        startCardTitle.textContent = 'Change timeframe';
+        startCard.classList.remove('is-hidden', 'is-loading');
+        startCard.classList.toggle('is-range-editor', hasLoadedRange);
+        if (hasLoadedRange) startCard.querySelector('.start-card-copy').textContent = 'Choose a different date range to load more EUR/USD candles.';
+        document.body.classList.add('start-overlay-active');
+    });
+    settingsButton.addEventListener('click', function () {
+        settingsMenu.hidden = !settingsMenu.hidden;
+        settingsButton.setAttribute('aria-expanded', String(!settingsMenu.hidden));
+    });
+    document.addEventListener('click', function (event) {
+        if (!event.target.closest('.settings-wrap')) { settingsMenu.hidden = true; settingsButton.setAttribute('aria-expanded', 'false'); }
+    });
+    resetAccountButton.addEventListener('click', function () {
+        resetAccountDialog.hidden = false;
+        confirmResetAccount.focus();
+    });
+    cancelResetAccount.addEventListener('click', function () {
+        resetAccountDialog.hidden = true;
+        resetAccountButton.focus();
+    });
+    resetAccountDialog.addEventListener('click', function (event) {
+        if (event.target === resetAccountDialog) { resetAccountDialog.hidden = true; resetAccountButton.focus(); }
+    });
+    confirmResetAccount.addEventListener('click', function () {
+        account = { balance: 100000, positions: [], markers: [], orders: [] };
+        draftOrderId = null;
+        accountView = 'positions';
+        accountTabs.forEach(function (tab) { tab.classList.toggle('is-active', tab.dataset.view === 'positions'); });
+        renderAccount();
+        renderMarkers();
+        resetAccountDialog.hidden = true;
+        settingsMenu.hidden = true;
+        settingsButton.setAttribute('aria-expanded', 'false');
+    });
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && !resetAccountDialog.hidden) { resetAccountDialog.hidden = true; resetAccountButton.focus(); }
+    });
     let accountView = 'positions';
     let candlesticks = null;
     let limitLines = [];
@@ -45,12 +106,16 @@
     let draftOrderId = null;
     let limitHoverTimer = null;
     const toast = document.getElementById('order-toast');
+    const toastTitle = document.getElementById('order-toast-title');
     const toastDetails = document.getElementById('order-toast-details');
+    const toastQueue = [];
     const pair = 'EUR/USD';
     const initialCandleCount = 100;
     let playbackSpeedMs = 500;
     let allCandles = [];
     let visibleCandleCount = 0;
+    window.getCandles = function () { return allCandles; };
+    window.getVisibleCandleCount = function () { return visibleCandleCount; };
     let playbackTimer = null;
     const accountKey = 'eurusd-paper-account-v1';
     let account;
@@ -74,11 +139,26 @@
         const seconds = Math.max(0, Math.floor((Date.now() - position.openedAt) / 1000));
         return seconds < 60 ? seconds + 's' : seconds < 3600 ? Math.floor(seconds / 60) + 'm' : Math.floor(seconds / 3600) + 'h ' + Math.floor(seconds % 3600 / 60) + 'm';
     }
-    function showToast(message) {
-        toastDetails.textContent = message;
+    function showToast(title, order, price, realizedPnl) {
+        const fields = [
+            'Time: ' + new Date().toLocaleTimeString(),
+            'Units: ' + order.units.toLocaleString(),
+            'Price: ' + price.toFixed(6)
+        ];
+        if (Number.isFinite(realizedPnl)) fields.push('P/L: ' + (realizedPnl >= 0 ? '+' : '-') + money(realizedPnl));
+        toastQueue.push({ title: title, details: fields.join(' · ') });
+        if (!showToast.timer) displayNextToast();
+    }
+    function displayNextToast() {
+        if (!toastQueue.length) { toast.classList.remove('is-visible'); showToast.timer = null; return; }
+        const item = toastQueue.shift();
+        toastTitle.textContent = item.title;
+        toastDetails.textContent = item.details;
         toast.classList.add('is-visible');
-        clearTimeout(showToast.timer);
-        showToast.timer = setTimeout(function () { toast.classList.remove('is-visible'); }, 5000);
+        showToast.timer = setTimeout(function () {
+            toast.classList.remove('is-visible');
+            showToast.timer = setTimeout(displayNextToast, 300);
+        }, 5000);
     }
 
     function renderAccount() {
@@ -174,7 +254,7 @@
         overlaySig = sig;
         limitLines.forEach(function (line) { try { candlesticks.removePriceLine(line); } catch (_) {} }); limitLines = [];
         overlayItems = [];
-        chartStage.querySelectorAll('.limit-level, .limit-action-wrap, .risk-handle, .limit-risk-handle, .risk-zone').forEach(function (el) { el.remove(); });
+        chartStage.querySelectorAll('.limit-level, .limit-action-wrap, .risk-handle, .limit-risk-handle, .risk-clear-x, .risk-zone').forEach(function (el) { el.remove(); });
         pending.forEach(function (o) {
             const draft = o.status === 'draft';
             const color = o.side === 'buy' ? (draft ? '#2563eb' : 'rgba(37,99,235,.48)') : (draft ? '#dc2626' : 'rgba(220,38,38,.48)');
@@ -210,11 +290,24 @@
                 const zone = document.createElement('div'); zone.className = 'risk-zone ' + item[0].toLowerCase();
                 const handle = document.createElement('button'); handle.type = 'button'; handle.className = 'limit-risk-handle ' + item[0].toLowerCase(); handle.textContent = item[0]; handle.title = 'Drag to set ' + (item[0] === 'TP' ? 'take profit' : 'stop loss');
                 const pnlLabel = document.createElement('span'); pnlLabel.className = 'risk-pnl ' + item[0].toLowerCase(); handle.appendChild(pnlLabel);
+                const clear = document.createElement('button'); clear.type = 'button'; clear.className = 'risk-clear-x limit-risk-clear'; clear.textContent = '×'; clear.title = 'Remove ' + (item[0] === 'TP' ? 'take profit' : 'stop loss'); clear.setAttribute('aria-label', clear.title);
+                clear.addEventListener('click', function (event) {
+                    event.preventDefault(); event.stopPropagation();
+                    const existing = riskLines[item[0]];
+                    if (existing) { try { candlesticks.removePriceLine(existing); } catch (_) {} limitLines = limitLines.filter(function (line) { return line !== existing; }); delete riskLines[item[0]]; }
+                    o[item[1]] = null;
+                    renderAccount();
+                });
                 if (draft) chartStage.appendChild(zone);
-                chartStage.appendChild(handle);
+                chartStage.append(handle, clear);
+                let clearHoverTimer = null;
+                function showClear() { clearTimeout(clearHoverTimer); handle.classList.add('clear-hover'); }
+                function hideClearSoon() { clearTimeout(clearHoverTimer); clearHoverTimer = setTimeout(function () { handle.classList.remove('clear-hover'); }, 180); }
+                handle.addEventListener('pointerenter', showClear); handle.addEventListener('pointerleave', hideClearSoon);
+                clear.addEventListener('pointerenter', showClear); clear.addEventListener('pointerleave', hideClearSoon);
                 makeLimitRiskDraggable(handle, o, item[0], item[1], riskLines, zone, pnlLabel);
                 riskHandles.push(handle);
-                overlayItems.push({ order: o, kind: 'limitRisk', riskType: item[0], field: item[1], action: action, els: [handle], zone: draft ? zone : null, pnlLabel: pnlLabel });
+                overlayItems.push({ order: o, kind: 'limitRisk', riskType: item[0], field: item[1], action: action, els: [handle], clear: clear, zone: draft ? zone : null, pnlLabel: pnlLabel });
             });
             function keepRiskHover(event) {
                 const next = event.relatedTarget;
@@ -251,6 +344,7 @@
             });
             const level = document.createElement('div'); level.className = 'position-level';
             const info = document.createElement('div'); info.className = 'position-info';
+            let riskHoverTimer = null;
             const close = document.createElement('button'); close.type = 'button'; close.className = 'position-x'; close.setAttribute('aria-label', 'Close position'); close.title = 'Close position'; close.textContent = '×';
             close.addEventListener('click', function () { closePosition(position, latestPrice()); });
             const side = document.createElement('strong'); side.className = 'position-direction ' + position.side; side.textContent = position.side === 'buy' ? 'LONG' : 'SHORT';
@@ -261,16 +355,40 @@
             [['TP', 'takeProfit'], ['SL', 'stopLoss']].forEach(function (entry) {
                 const handle = document.createElement('button'); handle.type = 'button'; handle.className = 'position-risk-handle ' + entry[0].toLowerCase(); handle.textContent = entry[0]; handle.title = 'Drag to set ' + (entry[0] === 'TP' ? 'take profit' : 'stop loss');
                 handle.addEventListener('pointerdown', function (event) { dragPositionRisk(event, position, entry[1], handle, line); });
-                level.appendChild(handle); controls.push(handle);
+                const clear = document.createElement('button'); clear.type = 'button'; clear.className = 'risk-clear-x position-risk-clear'; clear.textContent = '×'; clear.title = 'Remove ' + (entry[0] === 'TP' ? 'take profit' : 'stop loss'); clear.setAttribute('aria-label', clear.title);
+                clear.addEventListener('click', function (event) {
+                    event.preventDefault(); event.stopPropagation();
+                    const existing = position._riskLines && position._riskLines[entry[1]];
+                    if (existing) { try { candlesticks.removePriceLine(existing); } catch (_) {} positionLines = positionLines.filter(function (item) { return item !== existing; }); delete position._riskLines[entry[1]]; }
+                    position[entry[1]] = null;
+                    const linkedOrder = account.orders.find(function (order) { return order.id === position.orderId; });
+                    if (linkedOrder) linkedOrder[entry[1]] = null;
+                    renderAccount();
+                });
+                let clearHoverTimer = null;
+                function showClear() { clearTimeout(clearHoverTimer); handle.classList.add('clear-hover'); }
+                function hideClearSoon() { clearTimeout(clearHoverTimer); clearHoverTimer = setTimeout(function () { handle.classList.remove('clear-hover'); }, 180); }
+                handle.addEventListener('pointerenter', showClear); handle.addEventListener('pointerleave', hideClearSoon);
+                clear.addEventListener('pointerenter', showClear); clear.addEventListener('pointerleave', hideClearSoon);
+                level.append(handle, clear); controls.push(handle);
             });
-            info.addEventListener('pointerenter', function () { level.classList.add('show-risk'); });
-            info.addEventListener('pointerleave', function (event) { if (!level.contains(event.relatedTarget)) level.classList.remove('show-risk'); });
+            function revealRiskHandles() { clearTimeout(riskHoverTimer); level.classList.add('show-risk'); }
+            function delayRiskHandleHide() {
+                clearTimeout(riskHoverTimer);
+                riskHoverTimer = setTimeout(function () { level.classList.remove('show-risk'); }, 500);
+            }
+            info.addEventListener('pointerenter', revealRiskHandles);
+            info.addEventListener('pointerleave', delayRiskHandleHide);
+            controls.forEach(function (handle) {
+                handle.addEventListener('pointerenter', revealRiskHandles);
+                handle.addEventListener('pointerleave', delayRiskHandleHide);
+            });
             positionOverlayItems.push({ position: position, line: line, level: level, info: info, units: units, profit: profit, controls: controls });
         });
         syncOverlays();
     }
     function dragPositionRisk(event, position, field, handle, line) {
-        event.preventDefault(); event.stopPropagation(); handle.setPointerCapture(event.pointerId);
+        event.preventDefault(); event.stopPropagation(); handle.classList.add('is-dragging'); handle.setPointerCapture(event.pointerId);
         const rect = container.getBoundingClientRect();
         function move(e) {
             const raw = candlesticks.coordinateToPrice(e.clientY - rect.top);
@@ -279,19 +397,31 @@
             if (distance < 0.000002) position[field] = null;
             else {
                 const isTp = field === 'takeProfit';
-                const correct = position.side === 'buy' ? (isTp ? raw > position.entryPrice : raw < position.entryPrice) : (isTp ? raw < position.entryPrice : raw > position.entryPrice);
-                if (!correct) return;
-                position[field] = Number(raw.toFixed(6));
+                const aboveEntry = position.side === 'buy' ? isTp : !isTp;
+                const constrained = aboveEntry ? Math.max(raw, position.entryPrice + 0.000002) : Math.min(raw, position.entryPrice - 0.000002);
+                position[field] = Number(constrained.toFixed(6));
             }
-            const price = position[field];
-            const existing = position._riskLines || (position._riskLines = {});
-            if (existing[field]) { try { candlesticks.removePriceLine(existing[field]); } catch (_) {} positionLines = positionLines.filter(function (item) { return item !== existing[field]; }); delete existing[field]; }
-            if (price) { existing[field] = candlesticks.createPriceLine({ price: price, color: field === 'takeProfit' ? '#16a34a' : '#f97316', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: field === 'takeProfit' ? 'TP' : 'SL' }); positionLines.push(existing[field]); }
+            // Keep the chart scale stable during the gesture; changing a price line
+            // on every pointer event can rescale the chart and make the handle lag.
             syncOverlays();
         }
         function finish(e) {
             if (e.pointerId !== event.pointerId) return;
+            handle.classList.remove('is-dragging');
             handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', finish); handle.removeEventListener('pointercancel', finish);
+            const existing = position._riskLines || (position._riskLines = {});
+            const price = position[field];
+            if (price) {
+                if (existing[field]) existing[field].applyOptions({ price: price });
+                else {
+                    existing[field] = candlesticks.createPriceLine({ price: price, color: field === 'takeProfit' ? '#16a34a' : '#f97316', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: field === 'takeProfit' ? 'TP' : 'SL' });
+                    positionLines.push(existing[field]);
+                }
+            } else if (existing[field]) {
+                try { candlesticks.removePriceLine(existing[field]); } catch (_) {}
+                positionLines = positionLines.filter(function (item) { return item !== existing[field]; });
+                delete existing[field];
+            }
             renderAccount();
         }
         handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', finish); handle.addEventListener('pointercancel', finish);
@@ -311,7 +441,10 @@
                     : (it.riskType === 'TP' ? 27 : -27);
                 handle.style.top = (riskY !== null ? riskY : entryY + riskOffset) + 'px';
                 handle.style.left = (it.action.offsetLeft + it.action.offsetWidth / 2 - handle.offsetWidth / 2) + 'px';
-                handle.style.display = show ? '' : 'none';
+                handle.style.display = show || handle.classList.contains('is-dragging') ? '' : 'none';
+                it.clear.style.top = handle.style.top;
+                it.clear.style.left = (parseFloat(handle.style.left) + handle.offsetWidth + 4) + 'px';
+                it.clear.style.display = it.order[it.field] ? '' : 'none';
                 it.pnlLabel.textContent = it.order[it.field] ? signedMoney(projectedPnl(it.order, it.order[it.field])) : '';
                 if (it.zone && it.order[it.field] && riskY !== null) {
                     it.zone.style.display = '';
@@ -350,8 +483,14 @@
                 handle.classList.toggle('has-risk', Boolean(riskPrice));
                 if (riskPrice) {
                     const riskY = candlesticks.priceToCoordinate(riskPrice);
-                    if (riskY !== null) handle.style.top = (riskY - y) + 'px';
-                } else handle.style.removeProperty('top');
+                    if (riskY !== null) {
+                        handle.style.top = (riskY - y) + 'px';
+                        const clear = handle.nextElementSibling;
+                        clear.style.top = (riskY - y) + 'px';
+                        clear.style.right = (76 + handle.offsetWidth + 4) + 'px';
+                        clear.style.display = '';
+                    } else clear.style.display = 'none';
+                } else { handle.style.removeProperty('top'); handle.nextElementSibling.style.display = 'none'; }
                 handle.textContent = handle.classList.contains('tp') ? 'TP' : 'SL';
             });
         });
@@ -384,6 +523,7 @@
     limitAdd.parentElement.addEventListener('pointerleave', scheduleLimitHide);
     function makeRiskDraggable(handle, order, type, line, zone, pnlLabel) {
         handle.addEventListener('pointerdown', function (event) {
+            handle.classList.add('is-dragging');
             handle.setPointerCapture(event.pointerId);
             function move(e) {
                 const rect = container.getBoundingClientRect();
@@ -404,6 +544,7 @@
             }
             function finish(e) {
                 if (e.pointerId !== event.pointerId) return;
+                handle.classList.remove('is-dragging');
                 handle.removeEventListener('pointermove', move);
                 handle.removeEventListener('pointerup', finish);
                 handle.removeEventListener('pointercancel', finish);
@@ -417,7 +558,7 @@
     }
     function makeLimitRiskDraggable(handle, order, type, field, riskLines, zone, pnlLabel) {
         handle.addEventListener('pointerdown', function (event) {
-            event.preventDefault(); event.stopPropagation(); handle.setPointerCapture(event.pointerId);
+            event.preventDefault(); event.stopPropagation(); handle.classList.add('is-dragging'); handle.setPointerCapture(event.pointerId);
             const rect = container.getBoundingClientRect();
             function move(e) {
                 const rawPrice = candlesticks.coordinateToPrice(e.clientY - rect.top);
@@ -426,9 +567,9 @@
                 if (distance < 0.000002) order[field] = null;
                 else {
                     const isTp = type === 'TP';
-                    const correct = order.side === 'buy' ? (isTp ? rawPrice > order.entryPrice : rawPrice < order.entryPrice) : (isTp ? rawPrice < order.entryPrice : rawPrice > order.entryPrice);
-                    if (!correct) return;
-                    order[field] = Number(rawPrice.toFixed(6));
+                    const aboveEntry = order.side === 'buy' ? isTp : !isTp;
+                    const constrained = aboveEntry ? Math.max(rawPrice, order.entryPrice + 0.000002) : Math.min(rawPrice, order.entryPrice - 0.000002);
+                    order[field] = Number(constrained.toFixed(6));
                 }
                 const previousLine = riskLines[type];
                 if (previousLine) {
@@ -454,6 +595,7 @@
             }
             function finish(e) {
                 if (e.pointerId !== event.pointerId) return;
+                handle.classList.remove('is-dragging');
                 handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', finish); handle.removeEventListener('pointercancel', finish);
                 renderAccount();
             }
@@ -497,6 +639,7 @@
         order.units = units;
         order.status = 'pending'; order.confirmedAt = Date.now(); draftOrderId = null;
         orderStatus.textContent = (order.side === 'buy' ? 'Buy' : 'Sell') + ' limit confirmed at ' + order.entryPrice.toFixed(6) + '.';
+        showToast('Order placed', order, order.entryPrice);
         renderAccount();
     }
     function createDraftLimit(side, price, units, takeProfit, stopLoss) {
@@ -528,24 +671,28 @@
         account.positions.push(position);
         order.status = 'filled'; order.filledAt = now; order.filledCandleIndex = visibleCandleCount;
         account.markers.push({ time: candle.time, side: order.side, units: order.units, price: fillPrice });
+        showToast('Order filled', order, fillPrice);
         renderAccount(); renderMarkers();
         return position;
     }
     function closePosition(position, price, message) {
         const index = account.positions.indexOf(position);
         if (index < 0) return;
-        account.balance += pnl(position, price);
+        const candle = allCandles[Math.max(0, visibleCandleCount - 1)];
+        const realizedPnl = pnl(position, price);
+        account.balance += realizedPnl;
         account.positions.splice(index, 1);
+        account.markers.push({ time: candle.time, side: position.side === 'buy' ? 'sell' : 'buy', units: position.units, price: price, kind: 'close' });
         const linkedOrder = account.orders.find(function (o) { return o.id === position.orderId; });
         if (linkedOrder) { linkedOrder.status = 'closed'; linkedOrder.closedAt = Date.now(); }
         orderStatus.textContent = message || ((position.side === 'buy' ? 'Long' : 'Short') + ' closed at ' + price.toFixed(6) + '.');
-        renderAccount();
+        showToast('Position closed', position, price, realizedPnl);
+        renderAccount(); renderMarkers();
     }
     function fillLimit(order) {
         if (order.status !== 'pending') return;
         const candle = allCandles[Math.max(0, visibleCandleCount - 1)];
         openPosition(order, order.entryPrice, candle);
-        showToast((order.side === 'buy' ? 'Long' : 'Short') + ' limit filled at ' + order.entryPrice.toFixed(6));
     }
     limitAdd.addEventListener('click', function () { limitMenu.hidden = !limitMenu.hidden; });
     limitMenu.querySelectorAll('[data-limit-side]').forEach(function (button) {
@@ -573,9 +720,9 @@
         }
         const order = { id: Date.now() + Math.random(), side: selectedSide, units: units, entryPrice: price, takeProfit: tp, stopLoss: sl, status: 'market', createdAt: Date.now() };
         account.orders.push(order);
+        showToast('Order placed', order, price);
         openPosition(order, price, candle);
         orderStatus.textContent = (selectedSide === 'buy' ? 'Long' : 'Short') + ' opened: ' + units + ' ' + pair + ' at ' + price.toFixed(6) + '.';
-        showToast(units.toLocaleString() + ' ' + pair + ' | ' + (selectedSide === 'buy' ? 'Long' : 'Short') + ' | ' + price.toFixed(6));
     });
 
     const chart = LightweightCharts.createChart(container, {
@@ -597,7 +744,28 @@
         },
         timeScale: { timeVisible: true, secondsVisible: false },
     });
+    function applyChartTheme() {
+        const dark = document.body.classList.contains('dark-mode');
+        chart.applyOptions({ layout: { background: { color: dark ? '#202326' : '#ffffff' }, textColor: dark ? '#e5e7eb' : '#172033' }, grid: { vertLines: { color: dark ? '#41464c' : '#dfe3e8' }, horzLines: { color: dark ? '#41464c' : '#dfe3e8' } }, rightPriceScale: { borderColor: dark ? '#4b5158' : '#d1d5db' }, timeScale: { borderColor: dark ? '#4b5158' : '#d1d5db' } });
+    }
+    applyChartTheme();
+    darkModeToggle.addEventListener('change', function () {
+        document.body.classList.toggle('dark-mode', darkModeToggle.checked);
+        try { localStorage.setItem(darkModeKey, String(darkModeToggle.checked)); } catch (_) {}
+        applyChartTheme();
+        applyCandleTheme();
+    });
     candlesticks = chart.addCandlestickSeries({ priceFormat: { type: 'price', precision: 6, minMove: 0.000001 } });
+    window.drawingChartIntegration = { chart: chart, series: candlesticks, container: container,
+        getCandles: function () { return allCandles; }, getVisibleCandleCount: function () { return visibleCandleCount; },
+        getDatasetKey: function () { return window.drawingDatasetKey || ''; } };
+    function applyCandleTheme() {
+        const colors = document.body.classList.contains('dark-mode')
+            ? { up: '#089981', down: '#eeeeee' }
+            : { up: '#4c76ff', down: '#000000' };
+        candlesticks.applyOptions({ upColor: colors.up, borderUpColor: colors.up, wickUpColor: colors.up, downColor: colors.down, borderDownColor: colors.down, wickDownColor: colors.down });
+    }
+    applyCandleTheme();
     (function overlayLoop() { syncOverlays(); requestAnimationFrame(overlayLoop); }());
     chart.subscribeCrosshairMove(function (param) {
         const point = param && param.point;
@@ -612,7 +780,6 @@
 
     function renderVisibleCandles() {
         candlesticks.setData(allCandles.slice(0, visibleCandleCount));
-        renderMarkers();
         // Historical playback honors optional exits once a candle crosses the level.
         const candle = allCandles[visibleCandleCount - 1];
         account.orders.forEach(function (o) { if (o.status !== 'pending') return; const hit = o.side === 'buy' ? candle.low <= o.entryPrice : candle.high >= o.entryPrice; if (hit) fillLimit(o); });
@@ -622,12 +789,16 @@
             const hitStop = p.stopLoss && (p.side === 'buy' ? candle.low <= p.stopLoss : candle.high >= p.stopLoss);
             if (!hitTarget && !hitStop) return true;
             const exitPrice = hitTarget ? p.takeProfit : p.stopLoss;
-            account.balance += pnl(p, exitPrice);
+            const realizedPnl = pnl(p, exitPrice);
+            account.balance += realizedPnl;
+            account.markers.push({ time: candle.time, side: p.side === 'buy' ? 'sell' : 'buy', units: p.units, price: exitPrice, kind: 'close' });
             if (p.orderId) { const linkedOrder = account.orders.find(function (o) { return o.id === p.orderId; }); if (linkedOrder) linkedOrder.status = 'closed'; }
             orderStatus.textContent = (p.side === 'buy' ? 'Long' : 'Short') + ' closed at ' + exitPrice.toFixed(6) + ' by ' + (hitTarget ? 'take profit.' : 'stop loss.');
+            showToast(hitTarget ? 'TP hit' : 'SL hit', p, exitPrice, realizedPnl);
             return false;
         });
         renderAccount();
+        renderMarkers();
     }
 
     function showNextCandle() {
@@ -752,6 +923,9 @@
             if (!payload.candles || payload.candles.length === 0) {
                 allCandles = [];
                 visibleCandleCount = 0;
+                window.drawingDatasetKey = 'eurusd:' + start + ':' + end;
+                window.dispatchEvent(new CustomEvent('drawing-dataset-loaded', { detail: { datasetKey: window.drawingDatasetKey } }));
+                window.dispatchEvent(new CustomEvent('drawing-candles-changed'));
                 candlesticks.setData([]);
                 playbackControls.hidden = true;
                 status.textContent = 'No candles in this range';
@@ -762,6 +936,10 @@
             }
 
             allCandles = payload.candles;
+            window.drawingDatasetKey = 'eurusd:' + start + ':' + end;
+            window.dispatchEvent(new CustomEvent('drawing-dataset-loaded', { detail: { datasetKey: window.drawingDatasetKey } }));
+            hasLoadedRange = true;
+            try { localStorage.setItem(savedRangeKey, JSON.stringify({ start: start, end: end })); } catch (_) {}
             visibleCandleCount = Math.min(initialCandleCount, allCandles.length);
             renderVisibleCandles();
             chart.timeScale().fitContent();
@@ -769,6 +947,9 @@
             playbackControls.hidden = false;
             startCard.classList.remove('is-loading');
             startCard.classList.add('is-hidden');
+            startCard.classList.remove('is-range-editor');
+            startCard.querySelector('.start-card-copy').textContent = 'Choose a date range to load EUR/USD candles.';
+            startCardTitle.textContent = 'Get started';
             window.setTimeout(function () {
                 startCard.hidden = true;
                 document.body.classList.remove('start-overlay-active');
@@ -777,6 +958,7 @@
             stepButton.disabled = visibleCandleCount >= allCandles.length;
             updateOrderAvailability();
         } catch (error) {
+            window.dispatchEvent(new CustomEvent('drawing-candles-changed'));
             playbackControls.hidden = allCandles.length === 0;
             startCard.classList.remove('is-loading');
             startCardTitle.textContent = 'Get started';
@@ -790,4 +972,12 @@
             updateOrderAvailability();
         }
     });
+    try {
+        const savedRange = JSON.parse(localStorage.getItem(savedRangeKey));
+        if (savedRange && savedRange.start && savedRange.end) {
+            startInput.value = savedRange.start;
+            endInput.value = savedRange.end;
+            form.requestSubmit();
+        }
+    } catch (_) {}
 }());

@@ -1,0 +1,1 @@
+{"private":true,"type":"module","scripts":{"test:drawings":"node --test app/web/static/js/drawings/*.test.js","test:e2e":"node tests/e2e/drawings.spec.js"},"devDependencies":{"playwright":"^1.55.0"}}

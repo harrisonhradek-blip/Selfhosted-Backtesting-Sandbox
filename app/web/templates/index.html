@@ -29,8 +29,12 @@
             <p id="order-status" class="chart-status" aria-live="polite">Load candles and select Buy or Sell.</p>
         </form>
     </aside>
+    <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7M21 5l-7 7 7 7"/></svg></button>
     <div class="chart-stage">
         <div id="chart-container" aria-label="EUR/USD candlestick chart"></div>
+        <div id="drawing-toolbar" class="drawing-toolbar" aria-label="Drawing tools"></div>
+        <div id="drawing-properties" class="drawing-properties" hidden></div>
+        <div id="drawing-clear-confirm" class="drawing-clear-confirm" hidden><span>Clear all drawings?</span><button type="button" data-action="confirm">Clear</button><button type="button" data-action="cancel">Cancel</button></div>
         <div class="limit-entry"><button id="limit-add" type="button" aria-label="Create limit order">+</button><div id="limit-menu" hidden><button type="button" data-limit-side="buy">Buy limit</button><button type="button" data-limit-side="sell">Sell limit</button></div></div>
         <form id="chart-controls" class="chart-start-card" novalidate>
             <h2 id="start-card-title">Get started</h2>
@@ -59,11 +63,12 @@
     </div>
     <div class="positions-section"><div class="account-tabs"><button type="button" class="account-tab is-active" data-view="positions">Positions</button><button type="button" class="account-tab" data-view="orders">Orders</button></div><div id="positions-list" class="positions-list"><p class="empty-positions">No open positions</p></div></div>
 </section>
-<div id="order-toast" class="order-toast" role="status" aria-live="polite"><strong>Order placed</strong><span id="order-toast-details"></span></div>
+<div id="order-toast" class="order-toast" role="status" aria-live="polite"><strong id="order-toast-title">Order placed</strong><span id="order-toast-details"></span></div>
 {% endblock %}
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='vendor/lightweight-charts.standalone.production.js') }}"></script>
 <script src="{{ url_for('static', filename='js/chart.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/drawings/index.js') }}"></script>
 {% endblock %}
 
