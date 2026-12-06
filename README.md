@@ -5,6 +5,7 @@ A local browser app for replaying historical foreign-exchange candles, practicin
 This is a single-user paper-trading tool. It does not connect to a broker, place live trades, or provide investment advice.
 
 ![Trading Sandbox preview](docs/Animation.gif)
+![Trading Sandbox preview of limit orders](docs/Animation-2.gif)
 
 ## Features
 

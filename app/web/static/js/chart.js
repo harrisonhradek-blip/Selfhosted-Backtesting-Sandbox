@@ -290,11 +290,27 @@
     }
     let selectedSide = null;
     let selectedOrderType = 'market';
+    const MAX_LEVERAGE = 100;
     draftOrderId = (account.orders.find(function (o) { return o.status === 'draft'; }) || {}).id || null;
 
     function money(value) { return '$' + Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function latestPrice() { return visibleCandleCount ? allCandles[visibleCandleCount - 1].close : 0; }
     function pnl(position, price) { return (position.side === 'buy' ? price - position.entryPrice : position.entryPrice - price) * position.units; }
+    function equityAt(account, positions, price) {
+        return account.balance + positions.reduce(function (sum, p) { return sum + pnl(p, price); }, 0);
+    }
+    function marginFor(units, price) { return units * price / MAX_LEVERAGE; }
+    function usedMargin(account) {
+        const positionsMargin = account.positions.reduce(function (sum, p) { return sum + marginFor(p.units, p.entryPrice); }, 0);
+        const pendingMargin = account.orders.filter(function (o) { return o.status === 'pending'; }).reduce(function (sum, o) { return sum + marginFor(o.units, o.entryPrice); }, 0);
+        return positionsMargin + pendingMargin;
+    }
+    function freeMargin(account, price) {
+        return Math.max(0, equityAt(account, account.positions, price) - usedMargin(account));
+    }
+    function orderHasMargin(units, price) {
+        return marginFor(units, price) <= freeMargin(account, latestPrice());
+    }
     function positionDuration(position) {
         const seconds = Math.max(0, Math.floor((Date.now() - position.openedAt) / 1000));
         return seconds < 60 ? seconds + 's' : seconds < 3600 ? Math.floor(seconds / 60) + 'm' : Math.floor(seconds / 3600) + 'h ' + Math.floor(seconds % 3600 / 60) + 'm';
@@ -325,7 +341,7 @@
         const price = latestPrice();
         const totalPnl = account.positions.reduce(function (sum, p) { return sum + (price ? pnl(p, price) : 0); }, 0);
         const accountValue = account.balance + totalPnl;
-        const availableFunds = Math.max(0, account.balance - account.positions.reduce(function (sum, p) { return sum + p.entryPrice * p.units; }, 0));
+        const availableFunds = freeMargin(account, price);
         equityDisplay.textContent = money(accountValue);
         realizedPnlDisplay.textContent = (account.balance - 100000 < 0 ? '-' : '+') + money(account.balance - 100000);
         unrealizedPnlDisplay.textContent = (totalPnl < 0 ? '-' : '+') + money(totalPnl);
@@ -379,14 +395,15 @@
     function updateMetrics() {
         const price = latestPrice(), units = Number(unitsInput.value) || 0, value = price * units;
         const equity = account.balance + account.positions.reduce(function (sum, p) { return sum + (price ? pnl(p, price) : 0); }, 0);
-        const availableFunds = Math.max(0, account.balance - account.positions.reduce(function (sum, p) { return sum + p.entryPrice * p.units; }, 0));
+        const availableFunds = freeMargin(account, price);
         const orderPrice = selectedOrderType === 'limit' ? (Number(limitPriceInput.value) || price) : price;
         const orderValue = orderPrice * units;
         metricValue.textContent = money(value);
         metricPercent.textContent = (equity ? value / equity * 100 : 0).toFixed(2) + '%';
         metricLeftover.textContent = money(Math.max(0, equity - value));
-        liquidationWarning.hidden = !(selectedSide && units > 0 && orderValue > availableFunds);
-        liquidationWarning.textContent = liquidationWarning.hidden ? '' : 'Trade value exceeds available funds. If unrealized losses reach ' + money(availableFunds) + ', all open positions will be liquidated.';
+        const requiredMargin = marginFor(units, orderPrice);
+        liquidationWarning.hidden = !(selectedSide && units > 0 && requiredMargin > availableFunds);
+        liquidationWarning.textContent = liquidationWarning.hidden ? '' : 'Required margin (' + money(requiredMargin) + ') exceeds free margin (' + money(availableFunds) + ').';
         submitLabel.textContent = selectedSide === 'sell' ? 'Sell / short' : 'Buy / long';
         submitUnits.textContent = units.toLocaleString();
         submitOrder.classList.toggle('is-sell', selectedSide === 'sell');
@@ -820,6 +837,7 @@
         const input = chartStage.querySelector('.limit-units');
         const units = input ? Number(input.value) : Number(order.units);
         if (!Number.isSafeInteger(units) || units < 1) { orderStatus.textContent = 'Enter a whole number of units greater than zero.'; return; }
+        if (!orderHasMargin(units, order.entryPrice)) { orderStatus.textContent = 'Order rejected: required margin exceeds free margin.'; return; }
         order.units = units;
         order.status = 'pending'; order.confirmedAt = Date.now(); draftOrderId = null;
         orderStatus.textContent = (order.side === 'buy' ? 'Buy' : 'Sell') + ' limit confirmed at ' + order.entryPrice.toFixed(6) + '.';
@@ -894,6 +912,11 @@
         orderStatus.textContent = 'Liquidated all positions at ' + price.toFixed(6) + ' after unrealized losses reached available funds.';
         showToast('Positions liquidated', { units: positions.reduce(function (sum, p) { return sum + p.units; }, 0) }, price, totalRealized);
     }
+    function checkLiquidation(account, positions, price, candle) {
+        if (!positions.length || equityAt(account, positions, price) > 0) return false;
+        liquidatePositions(price, candle);
+        return true;
+    }
     function fillLimit(order) {
         if (order.status !== 'pending') return;
         const candle = allCandles[Math.max(0, visibleCandleCount - 1)];
@@ -923,9 +946,11 @@
             const entry = Number(limitPriceInput.value);
             if (!Number.isFinite(entry) || entry <= 0) { orderStatus.textContent = 'Enter a valid limit price.'; return; }
             if ((tp && (selectedSide === 'buy' ? tp <= entry : tp >= entry)) || (sl && (selectedSide === 'buy' ? sl >= entry : sl <= entry))) { orderStatus.textContent = 'Take profit and stop loss must be on the correct side of the limit price.'; return; }
+            if (!orderHasMargin(units, entry)) { orderStatus.textContent = 'Order rejected: required margin exceeds free margin.'; return; }
             createDraftLimit(selectedSide, entry, units, tp, sl);
             return;
         }
+        if (!orderHasMargin(units, price)) { orderStatus.textContent = 'Order rejected: required margin exceeds free margin.'; return; }
         const order = { id: Date.now() + Math.random(), side: selectedSide, units: units, entryPrice: price, takeProfit: tp, stopLoss: sl, status: 'market', createdAt: Date.now() };
         account.orders.push(order);
         showToast('Order placed', order, price);
@@ -1061,6 +1086,7 @@
         renderChartCursor(Boolean(rebuildChart));
         // Historical playback honors optional exits once a candle crosses the level.
         const candle = allCandles[visibleCandleCount - 1];
+        const limitFilledThisCandle = account.orders.some(function (o) { return o.status === 'pending' && limitTouched(o, candle); });
         account.orders.forEach(function (o) { if (o.status !== 'pending') return; if (limitTouched(o, candle)) fillLimit(o); });
         account.positions = account.positions.filter(function (p) {
             if (p.filledCandleIndex === visibleCandleCount) return true;
@@ -1077,10 +1103,7 @@
             return false;
         });
         const markPrice = candle.close;
-        const unrealized = account.positions.reduce(function (sum, p) { return sum + pnl(p, markPrice); }, 0);
-        const marginUsed = account.positions.reduce(function (sum, p) { return sum + p.entryPrice * p.units; }, 0);
-        const availableFunds = Math.max(0, account.balance - marginUsed);
-        if (account.positions.length && unrealized <= -availableFunds) liquidatePositions(markPrice, candle);
+        if (!limitFilledThisCandle) checkLiquidation(account, account.positions, markPrice, candle);
         renderAccount();
         renderMarkers();
     }
