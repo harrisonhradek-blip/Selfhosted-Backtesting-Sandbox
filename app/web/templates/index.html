@@ -21,6 +21,7 @@
                 <p>Account value <strong id="metric-percent">0.00%</strong></p>
                 <p>After trade <strong id="metric-leftover">$0.00</strong></p>
             </div>
+            <p id="liquidation-warning" class="liquidation-warning" role="status" hidden></p>
             <fieldset class="risk-fields"><legend>Stop loss / Take profit</legend>
                 <label for="take-profit">Take profit (optional)</label><input id="take-profit" type="number" min="0" step="0.00001" placeholder="Price">
                 <label for="stop-loss">Stop loss (optional)</label><input id="stop-loss" type="number" min="0" step="0.00001" placeholder="Price">
@@ -39,6 +40,11 @@
         <form id="chart-controls" class="chart-start-card" novalidate>
             <h2 id="start-card-title">Get started</h2>
             <p class="start-card-copy">Choose a date range to load EUR/USD candles.</p>
+            <div class="range-presets" role="group" aria-label="Date range presets">
+                <span>Quick range</span>
+                <button type="button" data-range-years="1">1 year</button>
+                <button type="button" data-range-years="2">2 years</button>
+            </div>
             <label for="start-date">Start date</label>
             <input id="start-date" name="start" type="date">
             <label for="end-date">End date</label>
@@ -55,13 +61,18 @@
     </div>
 </div>
 <section class="trading-panel" aria-label="Account and market order">
-    <div class="account-summary">
-        <h2>Account</h2>
-        <p>Balance <strong id="account-balance">$100,000.00</strong></p>
-        <p>Equity <strong id="account-equity">$100,000.00</strong></p>
-        <p>Open positions <strong id="position-summary">None</strong></p>
+    <div id="account-panel-resize" class="account-panel-resize" role="separator" aria-label="Resize account panel" aria-orientation="horizontal" title="Drag to resize account panel" tabindex="0"><span></span></div>
+    <div class="account-metrics" aria-label="Account summary">
+        <p>Account value <strong id="account-equity">$100,000.00</strong></p>
+        <p>Realized P&amp;L <strong id="account-realized-pnl">$0.00</strong></p>
+        <p>Unrealized P&amp;L <strong id="account-unrealized-pnl">$0.00</strong></p>
+        <p>Available funds <strong id="account-available-funds">$100,000.00</strong></p>
     </div>
-    <div class="positions-section"><div class="account-tabs"><button type="button" class="account-tab is-active" data-view="positions">Positions</button><button type="button" class="account-tab" data-view="orders">Orders</button></div><div id="positions-list" class="positions-list"><p class="empty-positions">No open positions</p></div></div>
+    <div class="account-detail-row">
+        <div class="account-summary"><h2>Account</h2><p>Open positions <strong id="position-summary">None</strong></p></div>
+        <div class="positions-section"><div class="account-tabs"><button type="button" class="account-tab is-active" data-view="positions">Positions</button><button type="button" class="account-tab" data-view="orders">Orders</button></div><div id="positions-list" class="positions-list"><p class="empty-positions">No open positions</p></div></div>
+    </div>
+    <button id="account-panel-toggle" class="account-panel-toggle" type="button" aria-label="Collapse account panel" aria-expanded="true" title="Collapse account panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 14 7-7 7 7M5 21l7-7 7 7"/></svg></button>
 </section>
 <div id="order-toast" class="order-toast" role="status" aria-live="polite"><strong id="order-toast-title">Order placed</strong><span id="order-toast-details"></span></div>
 {% endblock %}

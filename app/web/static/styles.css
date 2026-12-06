@@ -44,6 +44,12 @@ body.start-overlay-active::before {
     font-weight: 600;
 }
 
+.timeframe-selector { display: flex; align-items: center; gap: 2px; margin-left: 14px; padding: 3px; background: #f3f5f8; border: 1px solid #e1e6ed; border-radius: 9px; }
+.timeframe-button { min-width: 34px; min-height: 29px; padding: 4px 7px; color: #475569; background: transparent; border: 0; border-radius: 6px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.timeframe-button:hover { color: #172033; background: #e7ebf1; }
+.timeframe-button.is-active { color: #fff; background: #2563eb; box-shadow: 0 1px 3px #0f172a24; }
+.timeframe-button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+
 main.full {
     position: relative;
     flex: 1 1 auto;
@@ -59,8 +65,8 @@ main.full {
 .chart-layout {
     position: relative;
     display: flex;
-    flex: 1 0 480px;
-    min-height: 360px;
+    flex: 1 1 0;
+    min-height: 0;
 }
 
 .chart-controls-panel {
@@ -106,7 +112,7 @@ main.full {
     min-width: 0;
 }
 
-.chart-stage { position: relative; flex: 1; min-width: 0; min-height: 360px; }
+.chart-stage { position: relative; flex: 1; min-width: 0; min-height: 0; }
 .chart-stage #chart-container { position: absolute; inset: 0; width: 100%; height: 100%; }
 .chart-stage #chart-container > * { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
 .drawing-toolbar { position:absolute; z-index:12; left:8px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:3px; width:40px; padding:5px; color:#172033; background:#fff; border:1px solid #d7dee8; border-radius:9px; box-shadow:0 3px 12px #0f172a20; font:inherit; }
@@ -146,6 +152,10 @@ main.full {
 .chart-start-card button:hover:not(:disabled) { background: #dce5ef; transform: translateY(-1px); }
 .chart-start-card button:disabled { opacity: .7; cursor: wait; }
 .chart-start-card .chart-status { color: #fecaca; }
+.range-presets { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+.range-presets span { margin-right: auto; color: #aab8ca; font-size: 11px; }
+.range-presets button { min-height: 30px; margin: 0; padding: 4px 9px; color: #e2e8f0; background: #1b2b40; border-color: #3a4b60; border-radius: 7px; font-size: 12px; }
+.range-presets button:hover { color: #fff; background: #2a3d55; }
 .playback-float { position: absolute; z-index: 2; top: 18px; left: 50%; display: flex; align-items: center; gap: 5px; padding: 7px; background: #fff; border: 1px solid #d5dbe4; border-radius: 12px; box-shadow: 0 5px 18px rgba(15, 23, 42, .15); touch-action: none; }
 .playback-float[hidden] { display: none; }
 .playback-drag-handle { width: 13px; display: grid; grid-template-columns: repeat(2, 3px); justify-content: center; gap: 3px; padding: 7px 0; cursor: grab; }
@@ -219,18 +229,41 @@ main.full {
 }
 
 .trading-panel {
+    position: relative;
     display: flex;
-    align-items: flex-start;
-    gap: 48px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    flex: 0 0 var(--account-panel-height, 240px);
+    min-height: 112px;
     padding: 24px clamp(16px, 8vw, 120px);
     background: #fff;
     border-top: 1px solid #e8edf3;
+    transition: padding .3s ease;
 }
+.account-panel-resize { position: absolute; z-index: 3; top: -6px; left: 0; right: 0; height: 12px; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
+.account-panel-resize span { width: 42px; height: 4px; border-radius: 4px; background: #aab4c2; opacity: .8; }
+.account-panel-resize:hover span, .account-panel-resize:focus-visible span { width: 64px; background: #2563eb; }
+.account-panel-resize:focus-visible { outline: none; }
+.account-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding-right: 42px; }
+.account-metrics p { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; color: #64748b; font-size: 11px; }
+.account-metrics strong { color: #172033; font: 600 14px ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+.account-metrics strong.positive { color: #15803d; }
+.account-metrics strong.negative { color: #dc2626; }
+.account-detail-row { display: flex; align-items: flex-start; gap: 48px; flex: 1 1 auto; min-height: 0; margin-top: 18px; overflow: hidden; opacity: 1; transform: translateY(0); transition: margin-top .32s ease, opacity .2s ease, transform .32s ease; }
+.account-panel-toggle { position: absolute; right: 12px; bottom: 10px; z-index: 2; width: 32px; height: 28px; display: grid; place-items: center; padding: 0; color: #475569; background: #fff; border: 1px solid #c5ceda; border-radius: 7px; box-shadow: 0 2px 7px #0f172a20; cursor: pointer; }
+.account-panel-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.account-panel-toggle:hover { color: #172033; background: #f3f5f8; }
+.account-panel-toggle:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.trading-panel.account-panel-collapsed { flex-basis: 68px; min-height: 68px; padding-block: 12px; }
+.trading-panel.account-panel-collapsed .account-detail-row { flex: 0 0 0; margin-top: 0; opacity: 0; transform: translateY(8px); pointer-events: none; }
+.trading-panel.account-panel-collapsed .account-panel-resize { display: none; }
+.trading-panel.account-panel-collapsed .account-panel-toggle svg { transform: rotate(180deg); }
 
 .trading-panel h2 { margin: 0 0 12px; font-size: 16px; }
 .account-summary { min-width: 240px; }
-.positions-section { flex: 1; min-width: 0; }
-.positions-list { display: grid; gap: 8px; max-height: 150px; overflow: auto; }
+.positions-section { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.positions-list { display: grid; flex: 1 1 auto; gap: 8px; min-height: 0; overflow: auto; }
 .empty-positions { margin: 0; color: #64748b; font-size: 13px; }
 .position-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; padding: 10px 12px; color: #475569; background: #f7f9fc; border: 1px solid #e6ebf2; border-radius: 9px; font-size: 12px; }
 .position-side { padding: 4px 7px; color: #fff; border-radius: 5px; font-size: 10px; }
@@ -266,6 +299,8 @@ main.full {
 .order-metrics { display: grid; gap: 5px; margin: 4px 0; padding: 10px; background: #eef1f5; border: 1px solid #e1e6ed; border-radius: 8px; }
 .order-metrics p { display: flex; justify-content: space-between; gap: 8px; margin: 0; color: #596579; font-size: 12px; }
 .order-metrics strong { color: #172033; }
+.liquidation-warning { margin: 0; padding: 9px 10px; color: #8a3412; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 7px; font-size: 12px; line-height: 1.4; }
+body.dark-mode .liquidation-warning { color: #fed7aa; background: #432b1e; border-color: #7c4529; }
 .risk-fields { display: flex; flex-direction: column; gap: 7px; margin: 2px 0; padding: 10px; border: 1px solid #e1e6ed; border-radius: 8px; }
 .risk-fields legend { padding: 0 4px; font-size: 12px; font-weight: 700; }
 .risk-fields label { font-size: 11px; }
@@ -358,15 +393,25 @@ main.full {
 body.dark-mode { color-scheme: dark; color: #e5e7eb; background: #202326; }
 body.dark-mode, body.dark-mode main.full { background: #202326; }
 body.dark-mode .topbar, body.dark-mode .chart-controls-panel, body.dark-mode .trading-panel { color: #e5e7eb; background: #272a2e; border-color: #3a3f45; }
+body.dark-mode .account-panel-toggle { color: #cbd5e1; background: #2b2f33; border-color: #4b5158; }
+body.dark-mode .account-metrics p { color: #aeb8c5; }
+body.dark-mode .account-metrics strong { color: #e5e7eb; }
+body.dark-mode .account-metrics strong.positive { color: #86efac; }
+body.dark-mode .account-metrics strong.negative { color: #fca5a5; }
 body.dark-mode .chart-layout > .sidebar-toggle { color: #e5e7eb; background: #272a2e; border-color: #4b5158; }
 body.dark-mode .chart-layout > .sidebar-toggle:hover { background: #34383d; }
 body.dark-mode .topbar-action, body.dark-mode .settings-button { color: #e5e7eb; background: #34383d; border-color: #4b5158; }
+body.dark-mode .timeframe-selector { background: #202326; border-color: #4b5158; }
+body.dark-mode .timeframe-button { color: #cbd5e1; }
+body.dark-mode .timeframe-button:hover { background: #34383d; }
+body.dark-mode .timeframe-button.is-active { color: #fff; background: #2563eb; }
 body.dark-mode .settings-menu { color: #e5e7eb; background: #2b2f33; border-color: #454b52; }
 body.dark-mode .reset-account-button:hover, body.dark-mode .reset-account-button:focus-visible { background: #462b2b; }
 body.dark-mode .confirm-dialog { color: #e5e7eb; background: #2b2f33; border-color: #454b52; }
 body.dark-mode .confirm-dialog p { color: #cbd5e1; }
 body.dark-mode .confirm-cancel { color: #e5e7eb; background: #34383d; border-color: #4b5158; }
 body.dark-mode .position-row, body.dark-mode .order-metrics, body.dark-mode .order-type, body.dark-mode .order-form .side-button:not([aria-pressed="true"]), body.dark-mode .account-tab { color: #cbd5e1; background: #34383d; border-color: #4b5158; }
+body.dark-mode .cancel-order { color: #e5e7eb; background: #34383d; border-color: #4b5158; }
 body.dark-mode .order-form .type-button[aria-pressed="true"] { color: #f3f4f6; background: #454b52; }
 body.dark-mode .account-summary p, body.dark-mode .account-summary strong, body.dark-mode .order-metrics p, body.dark-mode .order-metrics strong, body.dark-mode .risk-fields, body.dark-mode .order-form { color: #d1d5db; }
 body.dark-mode .order-form input, body.dark-mode .speed-control input { color: #e5e7eb; background: #202326; border-color: #4b5158; }
@@ -388,13 +433,16 @@ body.dark-mode .limit-price, body.dark-mode .limit-units, body.dark-mode .limit-
         min-height: 68px;
         padding-inline: 16px;
     }
-    .topbar { gap: 8px; }
+    .topbar { gap: 8px; flex-wrap: wrap; padding-block: 8px; }
     .topbar-action { padding-inline: 8px; font-size: 11px; }
+    .timeframe-selector { flex: 1 1 100%; order: 5; justify-content: space-between; gap: 0; margin-left: 0; overflow-x: auto; }
+    .timeframe-button { flex: 0 0 auto; min-width: 29px; padding-inline: 5px; font-size: 10px; }
     .app-title { font-size: 15px; }
 
     .chart-layout {
         flex-direction: column;
-        flex: 1 0 620px;
+        flex: 1 1 0;
+        min-height: 0;
     }
 
     .chart-controls-panel {
@@ -407,7 +455,11 @@ body.dark-mode .limit-price, body.dark-mode .limit-units, body.dark-mode .limit-
     .chart-layout.sidebar-collapsed .chart-controls-panel { flex-basis: 0; min-height: 0; padding-block: 0; border-bottom-color: transparent; }
 
     #chart-container {
-        min-height: 320px;
+        min-height: 0;
     }
-    .trading-panel { flex-direction: column; gap: 24px; }
+    .account-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px; }
+    .account-panel-toggle { bottom: 12px; }
+    .trading-panel { min-height: 180px; }
+    .trading-panel.account-panel-collapsed { min-height: 68px; }
+    .account-detail-row { flex-direction: column; gap: 16px; }
 }

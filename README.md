@@ -76,7 +76,7 @@ Dates use UTC, and the end date is exclusive. The downloader fetches whole calen
 python run.py
 ```
 
-Open <http://127.0.0.1:5000>, choose a start and end date, and select **Confirm**. The requested dates are sent to the local Flask API; missing month files are fetched before the exact selected window is returned. The API caps responses at 50,000 candles, so use a shorter range if that limit is exceeded.
+Open <http://127.0.0.1:5000>, choose a start and end date (or use the 1 year / 2 years quick range buttons), and select **Confirm**. The requested dates are sent to the local Flask API; missing month files are fetched before the exact selected window is returned. Large ranges can take a while, especially on the first load while monthly files download. Responses support up to 1,000,000 candles.
 
 After loading:
 
@@ -95,7 +95,7 @@ After loading:
 
 ## API
 
-`GET /api/candles?symbol=EURUSD&start=YYYY-MM-DD&end=YYYY-MM-DD` returns the requested candles as UTC Unix-second OHLC records. Invalid dates/ranges return `400`; download failures return `502`; unavailable data returns `404`; ranges over the 50,000-candle cap return `413`.
+`GET /api/candles?symbol=EURUSD&start=YYYY-MM-DD&end=YYYY-MM-DD&tf=1m` returns the requested candles as UTC Unix-second OHLC records. The API supports up to 1,000,000 candles per response, enough for a two-year EUR/USD minute replay. Invalid dates/ranges return `400`; download failures return `502`; unavailable data returns `404`; ranges over the candle cap return `413`.
 
 ## Project layout
 

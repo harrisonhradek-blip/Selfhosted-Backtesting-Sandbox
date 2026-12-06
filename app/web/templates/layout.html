@@ -8,7 +8,12 @@
 </head>
 <body class="start-overlay-active">
     <header class="topbar">
-        <button id="change-timeframe" class="topbar-action" type="button">Change timeframe</button>
+        <button id="change-timeframe" class="topbar-action" type="button">Date range</button>
+        <nav id="timeframe-selector" class="timeframe-selector" aria-label="Chart timeframe" role="group">
+            {% for tf in ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1D', '1W', '1M'] %}
+            <button type="button" class="timeframe-button{% if tf == '1m' %} is-active{% endif %}" data-timeframe="{{ tf }}" aria-pressed="{{ 'true' if tf == '1m' else 'false' }}">{{ tf }}</button>
+            {% endfor %}
+        </nav>
         <h1 class="app-title">EUR/USD Candle Viewer</h1>
         <div class="settings-wrap">
             <button id="settings-button" class="settings-button" type="button" aria-label="Settings" aria-expanded="false" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.5-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 3.1a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2l-2 1.5 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-3.1a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button>

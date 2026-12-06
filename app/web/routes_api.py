@@ -4,9 +4,11 @@ from flask import Blueprint, jsonify, request
 
 from app.data.store import load_candles, missing_months
 from app.data.fetch_dukascopy import download_range
+from app.data.timeframes import TIMEFRAMES
 
 bp = Blueprint("api", __name__)
-MAX_CANDLES = 50_000
+# Two calendar years of EUR/USD minute data are roughly 750k market minutes.
+MAX_CANDLES = 1_000_000
 
 
 def _error(code: str, message: str, status: int):
@@ -17,6 +19,10 @@ def _error(code: str, message: str, status: int):
 def candles():
     if request.args.get("symbol") != "EURUSD":
         return _error("unsupported_symbol", "Only EURUSD is supported.", 400)
+
+    timeframe = request.args.get("tf", "1m")
+    if timeframe not in TIMEFRAMES:
+        return _error("invalid_timeframe", "Unsupported timeframe.", 400)
 
     start_text, end_text = request.args.get("start"), request.args.get("end")
     try:
@@ -45,9 +51,9 @@ def candles():
         if unavailable:
             return _error("data_unavailable", f"Missing data for months: {', '.join(unavailable)}.", 404)
 
-    result = load_candles(start, end)
+    result = load_candles(start, end, timeframe=timeframe)
     if len(result) > MAX_CANDLES:
-        return _error("range_too_large", f"Range exceeds the {MAX_CANDLES} candle limit.", 413)
+        return _error("range_too_large", f"Range exceeds the {MAX_CANDLES:,} candle limit.", 413)
 
     return jsonify({
         "symbol": "EURUSD",

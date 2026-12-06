@@ -70,7 +70,7 @@ def download_range(
             if frame.index.tz is None:
                 raise ValueError("Dukascopy returned timestamps without a UTC timezone")
             frame.index = frame.index.tz_convert("UTC")
-            columns = [name for name in ("open", "high", "low", "close") if name in frame.columns]
+            columns = [name for name in ("open", "high", "low", "close", "volume") if name in frame.columns]
             required = {"open", "high", "low", "close"}
             if not required.issubset(columns):
                 raise ValueError(f"Dukascopy response is missing OHLC columns: {sorted(required - set(columns))}")

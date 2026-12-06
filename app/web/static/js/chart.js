@@ -4,6 +4,7 @@
     const form = document.getElementById('chart-controls');
     const startInput = document.getElementById('start-date');
     const endInput = document.getElementById('end-date');
+    const rangePresetButtons = Array.from(document.querySelectorAll('[data-range-years]'));
     const loadButton = document.getElementById('load-button');
     const startCard = document.querySelector('.chart-start-card');
     const startCardTitle = document.getElementById('start-card-title');
@@ -12,7 +13,6 @@
     const stepButton = document.getElementById('step-button');
     const speedInput = document.getElementById('playback-speed');
     const status = document.getElementById('chart-status');
-    const balanceDisplay = document.getElementById('account-balance');
     const positionDisplay = document.getElementById('position-summary');
     const orderForm = document.getElementById('order-form');
     const unitsInput = document.getElementById('order-units');
@@ -25,10 +25,14 @@
     const metricValue = document.getElementById('metric-value');
     const metricPercent = document.getElementById('metric-percent');
     const metricLeftover = document.getElementById('metric-leftover');
+    const liquidationWarning = document.getElementById('liquidation-warning');
     const submitLabel = document.getElementById('submit-label');
     const submitUnits = document.getElementById('submit-units');
     const positionsList = document.getElementById('positions-list');
     const equityDisplay = document.getElementById('account-equity');
+    const realizedPnlDisplay = document.getElementById('account-realized-pnl');
+    const unrealizedPnlDisplay = document.getElementById('account-unrealized-pnl');
+    const availableFundsDisplay = document.getElementById('account-available-funds');
     const accountTabs = Array.from(document.querySelectorAll('.account-tab'));
     const limitAdd = document.getElementById('limit-add');
     const limitMenu = document.getElementById('limit-menu');
@@ -41,7 +45,49 @@
         sidebarToggle.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
         sidebarToggle.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
     });
+    const accountPanel = document.querySelector('.trading-panel');
+    const accountPanelToggle = document.getElementById('account-panel-toggle');
+    const accountPanelResize = document.getElementById('account-panel-resize');
+    const accountPanelHeightKey = 'eurusd-account-panel-height-v1';
+    const minAccountPanelHeight = function () { return window.innerWidth <= 560 ? 180 : 150; };
+    const maxAccountPanelHeight = function () { return Math.max(minAccountPanelHeight(), document.querySelector('main.full').clientHeight - 8); };
+    try {
+        const savedHeight = Number(localStorage.getItem(accountPanelHeightKey));
+        if (Number.isFinite(savedHeight) && savedHeight >= minAccountPanelHeight()) accountPanel.style.setProperty('--account-panel-height', Math.min(savedHeight, maxAccountPanelHeight()) + 'px');
+    } catch (_) {}
+    let resizeStart = null;
+    accountPanelResize.addEventListener('pointerdown', function (event) {
+        if (accountPanel.classList.contains('account-panel-collapsed')) return;
+        resizeStart = { y: event.clientY, height: accountPanel.getBoundingClientRect().height };
+        accountPanelResize.setPointerCapture(event.pointerId);
+        event.preventDefault();
+    });
+    accountPanelResize.addEventListener('pointermove', function (event) {
+        if (!resizeStart) return;
+        const height = Math.max(minAccountPanelHeight(), Math.min(maxAccountPanelHeight(), resizeStart.height + resizeStart.y - event.clientY));
+        accountPanel.style.setProperty('--account-panel-height', height + 'px');
+        try { localStorage.setItem(accountPanelHeightKey, String(Math.round(height))); } catch (_) {}
+    });
+    function finishAccountResize() { resizeStart = null; }
+    accountPanelResize.addEventListener('pointerup', finishAccountResize);
+    accountPanelResize.addEventListener('pointercancel', finishAccountResize);
+    accountPanelResize.addEventListener('keydown', function (event) {
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+        event.preventDefault();
+        const currentHeight = accountPanel.getBoundingClientRect().height;
+        const height = Math.max(minAccountPanelHeight(), Math.min(maxAccountPanelHeight(), currentHeight + (event.key === 'ArrowUp' ? 24 : -24)));
+        accountPanel.style.setProperty('--account-panel-height', height + 'px');
+        try { localStorage.setItem(accountPanelHeightKey, String(Math.round(height))); } catch (_) {}
+    });
+    accountPanelToggle.addEventListener('click', function () {
+        const collapsed = accountPanel.classList.toggle('account-panel-collapsed');
+        accountPanelToggle.setAttribute('aria-expanded', String(!collapsed));
+        accountPanelToggle.setAttribute('aria-label', collapsed ? 'Expand account panel' : 'Collapse account panel');
+        accountPanelToggle.title = collapsed ? 'Expand account panel' : 'Collapse account panel';
+    });
     const timeframeButton = document.getElementById('change-timeframe');
+    const timeframeButtons = Array.from(document.querySelectorAll('.timeframe-button'));
+    let selectedTimeframe = '1m';
     const settingsButton = document.getElementById('settings-button');
     const settingsMenu = document.getElementById('settings-menu');
     const darkModeToggle = document.getElementById('dark-mode-toggle');
@@ -50,13 +96,29 @@
     const cancelResetAccount = document.getElementById('cancel-reset-account');
     const confirmResetAccount = document.getElementById('confirm-reset-account');
     const savedRangeKey = 'eurusd-chart-range-v1';
+    const defaultRangeEnd = '2025-01-02';
     const darkModeKey = 'eurusd-dark-mode-v1';
     let hasLoadedRange = false;
+    rangePresetButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+            const years = Number(button.dataset.rangeYears);
+            const endText = endInput.value || defaultRangeEnd;
+            const endDate = new Date(endText + 'T00:00:00Z');
+            const year = endDate.getUTCFullYear() - years;
+            const month = endDate.getUTCMonth();
+            const day = endDate.getUTCDate();
+            const startDate = new Date(Date.UTC(year, month, 1));
+            const finalDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+            startDate.setUTCDate(Math.min(day, finalDay));
+            startInput.value = startDate.toISOString().slice(0, 10);
+            endInput.value = endText;
+        });
+    });
     try { darkModeToggle.checked = localStorage.getItem(darkModeKey) === 'true'; } catch (_) {}
     document.body.classList.toggle('dark-mode', darkModeToggle.checked);
     timeframeButton.addEventListener('click', function () {
         startCard.hidden = false;
-        startCardTitle.textContent = 'Change timeframe';
+        startCardTitle.textContent = 'Change date range';
         startCard.classList.remove('is-hidden', 'is-loading');
         startCard.classList.toggle('is-range-editor', hasLoadedRange);
         if (hasLoadedRange) startCard.querySelector('.start-card-copy').textContent = 'Choose a different date range to load more EUR/USD candles.';
@@ -113,9 +175,13 @@
     const initialCandleCount = 100;
     let playbackSpeedMs = 500;
     let allCandles = [];
+    let timeframeCandles = [];
+    let sourceBucketTimes = [];
+    let visibleChartCandles = [];
     let visibleCandleCount = 0;
     window.getCandles = function () { return allCandles; };
     window.getVisibleCandleCount = function () { return visibleCandleCount; };
+    window.getTimeframe = function () { return selectedTimeframe; };
     let playbackTimer = null;
     const accountKey = 'eurusd-paper-account-v1';
     let account;
@@ -162,10 +228,18 @@
     }
 
     function renderAccount() {
-        balanceDisplay.textContent = '$' + account.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const price = latestPrice();
         const totalPnl = account.positions.reduce(function (sum, p) { return sum + (price ? pnl(p, price) : 0); }, 0);
-        equityDisplay.textContent = money(account.balance + totalPnl);
+        const accountValue = account.balance + totalPnl;
+        const availableFunds = Math.max(0, account.balance - account.positions.reduce(function (sum, p) { return sum + p.entryPrice * p.units; }, 0));
+        equityDisplay.textContent = money(accountValue);
+        realizedPnlDisplay.textContent = (account.balance - 100000 < 0 ? '-' : '+') + money(account.balance - 100000);
+        unrealizedPnlDisplay.textContent = (totalPnl < 0 ? '-' : '+') + money(totalPnl);
+        availableFundsDisplay.textContent = money(availableFunds);
+        realizedPnlDisplay.classList.toggle('negative', account.balance < 100000);
+        realizedPnlDisplay.classList.toggle('positive', account.balance >= 100000);
+        unrealizedPnlDisplay.classList.toggle('negative', totalPnl < 0);
+        unrealizedPnlDisplay.classList.toggle('positive', totalPnl >= 0);
         positionDisplay.textContent = account.positions.length ? account.positions.length + ' open' : 'None';
         positionsList.replaceChildren();
         const rows = accountView === 'orders' ? account.orders.filter(function (o) { return o.status !== 'closed'; }) : account.positions;
@@ -211,9 +285,14 @@
     function updateMetrics() {
         const price = latestPrice(), units = Number(unitsInput.value) || 0, value = price * units;
         const equity = account.balance + account.positions.reduce(function (sum, p) { return sum + (price ? pnl(p, price) : 0); }, 0);
+        const availableFunds = Math.max(0, account.balance - account.positions.reduce(function (sum, p) { return sum + p.entryPrice * p.units; }, 0));
+        const orderPrice = selectedOrderType === 'limit' ? (Number(limitPriceInput.value) || price) : price;
+        const orderValue = orderPrice * units;
         metricValue.textContent = money(value);
         metricPercent.textContent = (equity ? value / equity * 100 : 0).toFixed(2) + '%';
         metricLeftover.textContent = money(Math.max(0, equity - value));
+        liquidationWarning.hidden = !(selectedSide && units > 0 && orderValue > availableFunds);
+        liquidationWarning.textContent = liquidationWarning.hidden ? '' : 'Trade value exceeds available funds. If unrealized losses reach ' + money(availableFunds) + ', all open positions will be liquidated.';
         submitLabel.textContent = selectedSide === 'sell' ? 'Sell / short' : 'Buy / long';
         submitUnits.textContent = units.toLocaleString();
         submitOrder.classList.toggle('is-sell', selectedSide === 'sell');
@@ -225,6 +304,7 @@
         updateMetrics();
     }
     unitsInput.addEventListener('input', updateMetrics);
+    limitPriceInput.addEventListener('input', updateMetrics);
     renderAccount();
     sideButtons.forEach(function (button) {
         button.addEventListener('click', function () {
@@ -241,6 +321,16 @@
             limitPriceField.hidden = selectedOrderType !== 'limit';
             if (selectedOrderType === 'limit' && latestPrice()) limitPriceInput.value = latestPrice().toFixed(6);
             updateOrderAvailability();
+        });
+    });
+    timeframeButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+            timeframeButtons.forEach(function (item) { item.classList.toggle('is-active', item === button); item.setAttribute('aria-pressed', String(item === button)); });
+            if (button.dataset.timeframe === selectedTimeframe) return;
+            if (!hasLoadedRange) { selectedTimeframe = button.dataset.timeframe; return; }
+            const range = { start: startInput.value, end: endInput.value };
+            const visibleRange = chart.timeScale().getVisibleRange();
+            loadTimeframe(button.dataset.timeframe, range, visibleRange);
         });
     });
     accountTabs.forEach(function (button) { button.addEventListener('click', function () { accountView = button.dataset.view; accountTabs.forEach(function (tab) { tab.classList.toggle('is-active', tab === button); }); renderAccount(); }); });
@@ -689,6 +779,22 @@
         showToast('Position closed', position, price, realizedPnl);
         renderAccount(); renderMarkers();
     }
+    function liquidatePositions(price, candle) {
+        const positions = account.positions.slice();
+        if (!positions.length) return;
+        let totalRealized = 0;
+        positions.forEach(function (position) {
+            const realizedPnl = pnl(position, price);
+            totalRealized += realizedPnl;
+            account.balance += realizedPnl;
+            account.markers.push({ time: candle.time, side: position.side === 'buy' ? 'sell' : 'buy', units: position.units, price: price, kind: 'close' });
+            const linkedOrder = account.orders.find(function (o) { return o.id === position.orderId; });
+            if (linkedOrder) { linkedOrder.status = 'closed'; linkedOrder.closedAt = Date.now(); }
+        });
+        account.positions = [];
+        orderStatus.textContent = 'Liquidated all positions at ' + price.toFixed(6) + ' after unrealized losses reached available funds.';
+        showToast('Positions liquidated', { units: positions.reduce(function (sum, p) { return sum + p.units; }, 0) }, price, totalRealized);
+    }
     function fillLimit(order) {
         if (order.status !== 'pending') return;
         const candle = allCandles[Math.max(0, visibleCandleCount - 1)];
@@ -757,7 +863,7 @@
     });
     candlesticks = chart.addCandlestickSeries({ priceFormat: { type: 'price', precision: 6, minMove: 0.000001 } });
     window.drawingChartIntegration = { chart: chart, series: candlesticks, container: container,
-        getCandles: function () { return allCandles; }, getVisibleCandleCount: function () { return visibleCandleCount; },
+        getCandles: function () { return visibleChartCandles; }, getVisibleCandleCount: function () { return visibleChartCandles.length; },
         getDatasetKey: function () { return window.drawingDatasetKey || ''; } };
     function applyCandleTheme() {
         const colors = document.body.classList.contains('dark-mode')
@@ -773,13 +879,84 @@
         positionLimitAdd(point.y, candlesticks.coordinateToPrice(point.y));
     });
 
-    function renderMarkers() {
-        const visibleTimes = new Set(allCandles.slice(0, visibleCandleCount).map(function (c) { return c.time; }));
-        candlesticks.setMarkers(account.markers.filter(function (m) { return visibleTimes.has(m.time); }).sort(function (a, b) { return a.time - b.time; }).map(function (m) { return { time: m.time, position: m.side === 'buy' ? 'belowBar' : 'aboveBar', color: m.side === 'buy' ? '#2563eb' : '#dc2626', shape: m.side === 'buy' ? 'arrowUp' : 'arrowDown', text: (m.side === 'buy' ? 'Buy ' : 'Sell ') + m.units }; }));
+    function bucketStartSeconds(seconds, timeframe) {
+        const date = new Date(seconds * 1000);
+        const sizes = { '1m': 60, '3m': 180, '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400 };
+        if (sizes[timeframe]) return Math.floor(seconds / sizes[timeframe]) * sizes[timeframe];
+        let low = 0, high = timeframeCandles.length;
+        while (low < high) { const mid = (low + high) >>> 1; if (timeframeCandles[mid].time <= seconds) low = mid + 1; else high = mid; }
+        if (low > 0) return timeframeCandles[low - 1].time;
+        date.setUTCHours(0, 0, 0, 0);
+        if (timeframe === '1D') return Math.floor(date.getTime() / 1000);
+        if (timeframe === '1W') { date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7)); return Math.floor(date.getTime() / 1000); }
+        date.setUTCDate(1);
+        return Math.floor(date.getTime() / 1000);
     }
 
-    function renderVisibleCandles() {
-        candlesticks.setData(allCandles.slice(0, visibleCandleCount));
+    function rebuildSourceBucketTimes() {
+        sourceBucketTimes = new Array(allCandles.length);
+        let barIndex = 0;
+        for (let i = 0; i < allCandles.length; i++) {
+            const time = allCandles[i].time;
+            while (barIndex + 1 < timeframeCandles.length && timeframeCandles[barIndex + 1].time <= time) barIndex++;
+            sourceBucketTimes[i] = timeframeCandles.length && timeframeCandles[barIndex].time <= time
+                ? timeframeCandles[barIndex].time
+                : bucketStartSeconds(time, selectedTimeframe);
+        }
+    }
+
+    function currentPartialCandle() {
+        if (!visibleCandleCount) return null;
+        const cursor = allCandles[visibleCandleCount - 1];
+        const activeBucket = sourceBucketTimes[visibleCandleCount - 1] || bucketStartSeconds(cursor.time, selectedTimeframe);
+        const members = [];
+        for (let i = visibleCandleCount - 1; i >= 0; i--) {
+            const candle = allCandles[i];
+            if ((sourceBucketTimes[i] || bucketStartSeconds(candle.time, selectedTimeframe)) !== activeBucket) break;
+            members.unshift(candle);
+        }
+        if (!members.length) return null;
+        return { time: activeBucket, open: members[0].open,
+            high: Math.max.apply(null, members.map(function (c) { return c.high; })),
+            low: Math.min.apply(null, members.map(function (c) { return c.low; })),
+            close: members[members.length - 1].close };
+    }
+
+    function renderChartCursor(rebuild) {
+        const partial = currentPartialCandle();
+        if (!partial) { visibleChartCandles = []; candlesticks.setData([]); return; }
+        const previousRange = rebuild ? chart.timeScale().getVisibleLogicalRange() : null;
+        if (rebuild) {
+            let low = 0, high = timeframeCandles.length;
+            while (low < high) { const mid = (low + high) >>> 1; if (timeframeCandles[mid].time < partial.time) low = mid + 1; else high = mid; }
+            visibleChartCandles = timeframeCandles.slice(0, low).concat([partial]);
+            candlesticks.setData(visibleChartCandles);
+        } else {
+            const last = visibleChartCandles[visibleChartCandles.length - 1];
+            if (last && last.time === partial.time) visibleChartCandles[visibleChartCandles.length - 1] = partial;
+            else visibleChartCandles.push(partial);
+            candlesticks.update(partial);
+        }
+        if (previousRange) chart.timeScale().setVisibleLogicalRange(previousRange);
+    }
+
+    function renderMarkers() {
+        if (!visibleChartCandles.length) { candlesticks.setMarkers([]); return; }
+        const firstVisible = visibleChartCandles[0].time;
+        const lastVisible = visibleChartCandles[visibleChartCandles.length - 1].time;
+        const byTime = new Map();
+        account.markers.forEach(function (marker) {
+            const time = bucketStartSeconds(marker.time, selectedTimeframe);
+            if (marker.time < allCandles[0].time || marker.time > allCandles[visibleCandleCount - 1].time || time < firstVisible || time > lastVisible || byTime.has(time)) return;
+            byTime.set(time, { time: time, side: marker.side, units: marker.units });
+        });
+        candlesticks.setMarkers(Array.from(byTime.values()).sort(function (a, b) { return a.time - b.time; }).map(function (marker) {
+            return { time: marker.time, position: marker.side === 'buy' ? 'belowBar' : 'aboveBar', color: marker.side === 'buy' ? '#2563eb' : '#dc2626', shape: marker.side === 'buy' ? 'arrowUp' : 'arrowDown', text: (marker.side === 'buy' ? 'Buy ' : 'Sell ') + marker.units };
+        }));
+    }
+
+    function renderVisibleCandles(rebuildChart) {
+        renderChartCursor(Boolean(rebuildChart));
         // Historical playback honors optional exits once a candle crosses the level.
         const candle = allCandles[visibleCandleCount - 1];
         account.orders.forEach(function (o) { if (o.status !== 'pending') return; const hit = o.side === 'buy' ? candle.low <= o.entryPrice : candle.high >= o.entryPrice; if (hit) fillLimit(o); });
@@ -797,6 +974,11 @@
             showToast(hitTarget ? 'TP hit' : 'SL hit', p, exitPrice, realizedPnl);
             return false;
         });
+        const markPrice = candle.close;
+        const unrealized = account.positions.reduce(function (sum, p) { return sum + pnl(p, markPrice); }, 0);
+        const marginUsed = account.positions.reduce(function (sum, p) { return sum + p.entryPrice * p.units; }, 0);
+        const availableFunds = Math.max(0, account.balance - marginUsed);
+        if (account.positions.length && unrealized <= -availableFunds) liquidatePositions(markPrice, candle);
         renderAccount();
         renderMarkers();
     }
@@ -806,8 +988,9 @@
             stopPlayback();
             return false;
         }
-        visibleCandleCount += 1;
-        renderVisibleCandles();
+        const currentBucket = sourceBucketTimes[visibleCandleCount - 1] || bucketStartSeconds(allCandles[visibleCandleCount - 1].time, selectedTimeframe);
+        do { visibleCandleCount += 1; renderVisibleCandles(); }
+        while (visibleCandleCount < allCandles.length && (sourceBucketTimes[visibleCandleCount - 1] || bucketStartSeconds(allCandles[visibleCandleCount - 1].time, selectedTimeframe)) === currentBucket);
         status.textContent = visibleCandleCount + ' of ' + allCandles.length + ' candles shown.';
         if (visibleCandleCount >= allCandles.length) stopPlayback();
         return true;
@@ -884,6 +1067,42 @@
     window.addEventListener('resize', resizeChart);
     window.setInterval(function () { if (account.positions.length) renderAccount(); }, 1000);
 
+    let timeframeRequestId = 0;
+    async function fetchCandlePayload(start, end, timeframe) {
+        const query = new URLSearchParams({ symbol: 'EURUSD', start: start, end: end, tf: timeframe });
+        const response = await fetch('/api/candles?' + query.toString());
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error && payload.error.message ? payload.error.message : 'The candle request failed.');
+        return payload;
+    }
+
+    async function loadTimeframe(timeframe, range, visibleRange) {
+        if (!range.start || !range.end) return;
+        const requestId = ++timeframeRequestId;
+        timeframeButtons.forEach(function (button) { button.disabled = true; });
+        status.textContent = 'Loading ' + timeframe + ' candles...';
+        try {
+            const payload = await fetchCandlePayload(range.start, range.end, timeframe);
+            if (requestId !== timeframeRequestId) return;
+            selectedTimeframe = timeframe;
+            timeframeCandles = payload.candles || [];
+            rebuildSourceBucketTimes();
+            renderChartCursor(true);
+            renderMarkers();
+            if (visibleRange) { try { chart.timeScale().setVisibleRange(visibleRange); } catch (_) {} }
+            status.textContent = visibleCandleCount + ' of ' + allCandles.length + ' one-minute candles shown.';
+            window.dispatchEvent(new CustomEvent('drawing-candles-changed'));
+        } catch (error) {
+            if (requestId === timeframeRequestId) {
+                const active = timeframeButtons.find(function (button) { return button.dataset.timeframe === selectedTimeframe; });
+                timeframeButtons.forEach(function (button) { button.classList.toggle('is-active', button === active); button.setAttribute('aria-pressed', String(button === active)); });
+                status.textContent = error instanceof TypeError ? 'Network error while loading candles. Check your connection and try again.' : error.message;
+            }
+        } finally {
+            if (requestId === timeframeRequestId) timeframeButtons.forEach(function (button) { button.disabled = false; });
+        }
+    }
+
     form.addEventListener('submit', async function (event) {
         event.preventDefault();
 
@@ -907,21 +1126,21 @@
         startCard.classList.remove('is-hidden');
         startCard.classList.add('is-loading');
         startCardTitle.textContent = 'Loading...';
-        status.textContent = 'Fetching candle data';
+        status.textContent = 'This can take a while for large ranges. On the first load, missing monthly files must download before replay data is prepared.';
 
         try {
-            const query = new URLSearchParams({ symbol: 'EURUSD', start: start, end: end });
-            const response = await fetch('/api/candles?' + query.toString());
-            const payload = await response.json();
-            if (!response.ok) {
-                const message = payload.error && payload.error.message
-                    ? payload.error.message
-                    : 'The candle request failed.';
-                throw new Error(message);
+            const chartPayload = await fetchCandlePayload(start, end, selectedTimeframe);
+            let payload = chartPayload;
+            if (selectedTimeframe !== '1m') {
+                status.textContent = 'Timeframe candles loaded. Preparing the one-minute replay history now; this can take a while for long ranges.';
+                payload = await fetchCandlePayload(start, end, '1m');
             }
 
             if (!payload.candles || payload.candles.length === 0) {
                 allCandles = [];
+                timeframeCandles = [];
+                sourceBucketTimes = [];
+                visibleChartCandles = [];
                 visibleCandleCount = 0;
                 window.drawingDatasetKey = 'eurusd:' + start + ':' + end;
                 window.dispatchEvent(new CustomEvent('drawing-dataset-loaded', { detail: { datasetKey: window.drawingDatasetKey } }));
@@ -936,12 +1155,14 @@
             }
 
             allCandles = payload.candles;
+            timeframeCandles = chartPayload.candles || [];
+            rebuildSourceBucketTimes();
             window.drawingDatasetKey = 'eurusd:' + start + ':' + end;
             window.dispatchEvent(new CustomEvent('drawing-dataset-loaded', { detail: { datasetKey: window.drawingDatasetKey } }));
             hasLoadedRange = true;
             try { localStorage.setItem(savedRangeKey, JSON.stringify({ start: start, end: end })); } catch (_) {}
             visibleCandleCount = Math.min(initialCandleCount, allCandles.length);
-            renderVisibleCandles();
+            renderVisibleCandles(true);
             chart.timeScale().fitContent();
             status.textContent = visibleCandleCount + ' of ' + allCandles.length + ' candles shown.';
             playbackControls.hidden = false;
@@ -957,6 +1178,7 @@
             playButton.disabled = visibleCandleCount >= allCandles.length;
             stepButton.disabled = visibleCandleCount >= allCandles.length;
             updateOrderAvailability();
+            window.dispatchEvent(new CustomEvent('drawing-candles-changed'));
         } catch (error) {
             window.dispatchEvent(new CustomEvent('drawing-candles-changed'));
             playbackControls.hidden = allCandles.length === 0;
