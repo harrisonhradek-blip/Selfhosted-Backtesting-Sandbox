@@ -12,7 +12,7 @@ This is a local, single-market paper-trading and historical replay tool. It does
 - Loads a selected UTC date range and displays it as a responsive candlestick chart.
 - Starts each loaded range with up to 100 candles visible. Step through candles one at a time or play/pause the replay at a configurable interval.
 - Places simulated long or short market positions at the latest visible candle close. Set units and optional take-profit and stop-loss prices.
-- Creates buy or sell limit orders at a chart price. Pending orders can be cancelled; entry, stop-loss, and take-profit levels are shown on the chart, and risk levels can be adjusted by dragging.
+- Previews buy or sell limit orders at a chart price. Drag the entry, stop-loss, and take-profit levels, set units, then confirm; confirmed orders remain visible in the chart until filled or cancelled. Sell orders require enough open EUR units.
 - Tracks simulated balance, equity, open positions, and outstanding orders. Historical candles trigger pending limit orders and close positions when their stop or target is reached.
 - Saves the paper account, positions, and orders in the browser's local storage.
 
@@ -58,7 +58,7 @@ After loading:
 
 1. Use the playback controls to step through the candles or play them at the desired speed.
 2. Select **Buy** or **Sell**, enter units, optionally set stop loss and take profit, then submit to open a simulated position at the latest visible close.
-3. Use the **+** control beside the chart to place a limit order at the crosshair price. Review or cancel pending orders in the **Orders** tab; drag chart risk levels to adjust them.
+3. Use the **+** control beside the chart to preview a limit order at the crosshair price. Adjust the entry and risk levels, set units, then confirm. Review or cancel confirmed orders in the **Orders** tab.
 4. Follow balance, equity, positions, and orders in the account panel. Stops, targets, and limit entries are evaluated as replayed candles become visible.
 
 ## Data and simulation notes

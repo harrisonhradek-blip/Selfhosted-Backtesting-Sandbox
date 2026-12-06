@@ -5,12 +5,17 @@
     <aside class="chart-controls-panel" aria-label="Chart controls">
         <form id="order-form" class="order-form">
             <h2>Order</h2>
+            <div class="order-type" role="group" aria-label="Order type">
+                <button type="button" class="type-button" data-type="market" aria-pressed="true">Market</button>
+                <button type="button" class="type-button" data-type="limit" aria-pressed="false">Limit</button>
+            </div>
             <div class="order-side" role="group" aria-label="Order side">
                 <button type="button" class="side-button buy" data-side="buy" aria-pressed="false">Buy</button>
                 <button type="button" class="side-button sell" data-side="sell" aria-pressed="false">Sell</button>
             </div>
             <label for="order-units">Units</label>
             <input id="order-units" type="number" min="1" step="1" value="1" required>
+            <div id="limit-price-field" hidden><label for="order-limit-price">Limit price</label><input id="order-limit-price" type="number" min="0" step="0.000001" inputmode="decimal"></div>
             <div class="order-metrics" aria-live="polite">
                 <p>Trade value <strong id="metric-value">$0.00</strong></p>
                 <p>Account value <strong id="metric-percent">0.00%</strong></p>

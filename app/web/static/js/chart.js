@@ -16,9 +16,12 @@
     const positionDisplay = document.getElementById('position-summary');
     const orderForm = document.getElementById('order-form');
     const unitsInput = document.getElementById('order-units');
+    const limitPriceInput = document.getElementById('order-limit-price');
+    const limitPriceField = document.getElementById('limit-price-field');
     const orderStatus = document.getElementById('order-status');
     const submitOrder = document.getElementById('submit-order');
     const sideButtons = Array.from(document.querySelectorAll('.side-button'));
+    const typeButtons = Array.from(document.querySelectorAll('.type-button'));
     const metricValue = document.getElementById('metric-value');
     const metricPercent = document.getElementById('metric-percent');
     const metricLeftover = document.getElementById('metric-leftover');
@@ -35,7 +38,11 @@
     let limitLines = [];
     let overlayItems = [];
     let overlaySig = '';
+    let positionLines = [];
+    let positionOverlayItems = [];
+    let positionOverlaySig = '';
     let crosshairLimitPrice = null;
+    let draftOrderId = null;
     let limitHoverTimer = null;
     const toast = document.getElementById('order-toast');
     const toastDetails = document.getElementById('order-toast-details');
@@ -57,6 +64,8 @@
         account = { balance: 100000, positions: [], markers: [], orders: [] };
     }
     let selectedSide = null;
+    let selectedOrderType = 'market';
+    draftOrderId = (account.orders.find(function (o) { return o.status === 'draft'; }) || {}).id || null;
 
     function money(value) { return '$' + Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function latestPrice() { return visibleCandleCount ? allCandles[visibleCandleCount - 1].close : 0; }
@@ -87,11 +96,20 @@
         rows.forEach(function (p) {
             if (accountView === 'orders') {
                 const side = p.side === 'buy' ? 'LONG' : 'SHORT';
-                if (p.status === 'pending') {
+                if (p.status === 'pending' || p.status === 'draft') {
                     const row = document.createElement('article'); row.className = 'position-row order-row';
                     row.innerHTML = '<strong class="position-side ' + p.side + '">' + side + ' LIMIT</strong><span>' + p.units.toLocaleString() + ' ' + pair + '</span><span>@ ' + p.entryPrice.toFixed(6) + '</span><button type="button" class="cancel-order">Cancel</button>';
-                    row.querySelector('.cancel-order').addEventListener('click', function () { account.orders = account.orders.filter(function (o) { return o.id !== p.id; }); renderAccount(); });
+                    row.querySelector('.cancel-order').addEventListener('click', function () { account.orders = account.orders.filter(function (o) { return o.id !== p.id; }); if (draftOrderId === p.id) draftOrderId = null; renderAccount(); });
                     positionsList.appendChild(row); return;
+                } else if (p.status === 'market') {
+                    const row = document.createElement('article'); row.className = 'position-row order-row';
+                    row.innerHTML = '<strong class="position-side ' + p.side + '">' + side + ' MARKET</strong><span>' + p.units.toLocaleString() + ' ' + pair + '</span><span>@ ' + p.entryPrice.toFixed(6) + '</span>';
+                    positionsList.appendChild(row); return;
+                } else if (p.status === 'filled') {
+                    const row = document.createElement('article'); row.className = 'position-row order-row';
+                    row.innerHTML = '<strong class="position-side ' + p.side + '">' + side + ' LIMIT FILLED</strong><span>' + p.units.toLocaleString() + ' ' + pair + '</span><span>@ ' + p.entryPrice.toFixed(6) + '</span>';
+                    positionsList.appendChild(row);
+                    if (!p.takeProfit && !p.stopLoss) return;
                 } else {
                     if (p.takeProfit) { const tpRow = document.createElement('article'); tpRow.className = 'position-row order-row'; tpRow.innerHTML = '<strong class="order-tp">TAKE PROFIT</strong><span>' + side + ' ' + p.units.toLocaleString() + ' ' + pair + '</span><span>@ ' + p.takeProfit.toFixed(6) + '</span><strong class="order-tp">+' + money(Math.abs(p.takeProfit - p.entryPrice) * p.units) + '</strong>'; positionsList.appendChild(tpRow); }
                     if (p.stopLoss) { const slRow = document.createElement('article'); slRow.className = 'position-row order-row'; slRow.innerHTML = '<strong class="order-sl">STOP LOSS</strong><span>' + side + ' ' + p.units.toLocaleString() + ' ' + pair + '</span><span>@ ' + p.stopLoss.toFixed(6) + '</span><strong class="order-sl">-' + money(Math.abs(p.stopLoss - p.entryPrice) * p.units) + '</strong>'; positionsList.appendChild(slRow); }
@@ -105,6 +123,7 @@
             positionsList.appendChild(row);
         });
         renderLimitOverlays();
+        renderPositionOverlays();
         localStorage.setItem(accountKey, JSON.stringify(account));
         updateMetrics();
     }
@@ -115,13 +134,14 @@
         metricValue.textContent = money(value);
         metricPercent.textContent = (equity ? value / equity * 100 : 0).toFixed(2) + '%';
         metricLeftover.textContent = money(Math.max(0, equity - value));
-        submitLabel.textContent = selectedSide === 'sell' ? 'Sell' : 'Buy';
+        submitLabel.textContent = selectedSide === 'sell' ? 'Sell / short' : 'Buy / long';
         submitUnits.textContent = units.toLocaleString();
         submitOrder.classList.toggle('is-sell', selectedSide === 'sell');
     }
 
     function updateOrderAvailability() {
         submitOrder.disabled = !selectedSide || allCandles.length === 0 || visibleCandleCount === 0;
+        if (visibleCandleCount && (!limitPriceInput.value || Number(limitPriceInput.value) <= 0)) limitPriceInput.value = latestPrice().toFixed(6);
         updateMetrics();
     }
     unitsInput.addEventListener('input', updateMetrics);
@@ -131,43 +151,175 @@
             selectedSide = button.dataset.side;
             sideButtons.forEach(function (item) { item.setAttribute('aria-pressed', String(item === button)); });
             updateOrderAvailability();
-            orderStatus.textContent = selectedSide === 'buy' ? 'Buy to open a long. Rising prices create profit.' : 'Sell to open a short. Falling prices create profit.';
+            orderStatus.textContent = selectedSide === 'buy' ? 'Buy to open a long position.' : 'Sell to open a short position.';
+        });
+    });
+    typeButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+            selectedOrderType = button.dataset.type;
+            typeButtons.forEach(function (item) { item.setAttribute('aria-pressed', String(item === button)); });
+            limitPriceField.hidden = selectedOrderType !== 'limit';
+            if (selectedOrderType === 'limit' && latestPrice()) limitPriceInput.value = latestPrice().toFixed(6);
+            updateOrderAvailability();
         });
     });
     accountTabs.forEach(function (button) { button.addEventListener('click', function () { accountView = button.dataset.view; accountTabs.forEach(function (tab) { tab.classList.toggle('is-active', tab === button); }); renderAccount(); }); });
 
     function renderLimitOverlays() {
         const pending = (candlesticks && visibleCandleCount)
-            ? account.orders.filter(function (o) { return o.status === 'pending'; })
+            ? account.orders.filter(function (o) { return o.status === 'pending' || o.status === 'draft'; })
             : [];
-        const sig = pending.map(function (o) { return [o.id, o.side, o.entryPrice, !!o.takeProfit, !!o.stopLoss].join(':'); }).join('|');
+        const sig = pending.map(function (o) { return [o.id, o.status, o.side, o.entryPrice, o.takeProfit, o.stopLoss, o.units].join(':'); }).join('|');
         if (sig === overlaySig) return;
         overlaySig = sig;
         limitLines.forEach(function (line) { try { candlesticks.removePriceLine(line); } catch (_) {} }); limitLines = [];
         overlayItems = [];
-        chartStage.querySelectorAll('.limit-level, .limit-action, .risk-handle').forEach(function (el) { el.remove(); });
+        chartStage.querySelectorAll('.limit-level, .limit-action-wrap, .risk-handle, .limit-risk-handle, .risk-zone').forEach(function (el) { el.remove(); });
         pending.forEach(function (o) {
-            const color = o.side === 'buy' ? '#2563eb' : '#dc2626';
+            const draft = o.status === 'draft';
+            const color = o.side === 'buy' ? (draft ? '#2563eb' : 'rgba(37,99,235,.48)') : (draft ? '#dc2626' : 'rgba(220,38,38,.48)');
             const line = candlesticks.createPriceLine({ price: o.entryPrice, color: color, lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: o.side === 'buy' ? 'BUY LIMIT' : 'SELL LIMIT' }); limitLines.push(line);
             const riskLines = {};
-            [['TP', o.takeProfit, '#16a34a'], ['SL', o.stopLoss, '#f97316']].forEach(function (item) {
+            [['TP', o.takeProfit, draft ? '#16a34a' : 'rgba(22,163,74,.48)'], ['SL', o.stopLoss, draft ? '#f97316' : 'rgba(249,115,22,.48)']].forEach(function (item) {
                 if (!item[1]) return;
                 riskLines[item[0]] = candlesticks.createPriceLine({ price: item[1], color: item[2], lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: item[0] }); limitLines.push(riskLines[item[0]]);
             });
+            Object.defineProperty(o, '_riskLines', { value: riskLines, configurable: true, writable: true });
             const bar = document.createElement('div'); bar.className = 'limit-level ' + o.side;
             bar.innerHTML = '<span class="limit-price">' + o.entryPrice.toFixed(6) + '</span>';
-            const action = document.createElement('button'); action.type = 'button'; action.className = 'limit-action ' + o.side; action.textContent = o.side === 'buy' ? 'BUY' : 'SELL';
-            action.addEventListener('click', function () { fillLimit(o); }); chartStage.appendChild(action);
+            const action = document.createElement('div'); action.className = 'limit-action-wrap';
+            if (draft) {
+                const units = document.createElement('input'); units.className = 'limit-units'; units.type = 'number'; units.min = '1'; units.step = '1'; units.value = String(o.units); units.setAttribute('aria-label', 'Limit order units');
+                units.addEventListener('input', function () { const value = Number(units.value); if (Number.isSafeInteger(value) && value > 0) { o.units = value; updateLimitLabels(o); } });
+                const unitsLabel = document.createElement('label'); unitsLabel.className = 'limit-units-label'; unitsLabel.append('Units ', units);
+                const confirm = document.createElement('button'); confirm.type = 'button'; confirm.className = 'limit-action ' + o.side; confirm.textContent = o.side === 'buy' ? 'Confirm buy' : 'Confirm sell';
+                confirm.addEventListener('click', function () { confirmLimit(o); });
+                action.append(unitsLabel, confirm);
+                bar.classList.add('is-draggable'); makeEntryDraggable(bar, o, line);
+            } else {
+                const confirmed = document.createElement('span'); confirmed.className = 'limit-confirmed'; confirmed.textContent = o.side === 'buy' ? 'BUY LIMIT' : 'SELL LIMIT'; action.appendChild(confirmed);
+            }
+            const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'limit-cancel-x'; cancel.setAttribute('aria-label', 'Cancel limit order'); cancel.title = 'Cancel order'; cancel.textContent = '×';
+            cancel.addEventListener('click', function () { account.orders = account.orders.filter(function (item) { return item.id !== o.id; }); if (draftOrderId === o.id) draftOrderId = null; renderAccount(); });
+            action.prepend(cancel);
+            chartStage.appendChild(action);
             chartStage.appendChild(bar);
             overlayItems.push({ order: o, kind: 'entry', els: [bar, action] });
-            [['TP', o.takeProfit], ['SL', o.stopLoss]].forEach(function (item) { if (!item[1]) return; const handle = document.createElement('button'); handle.type = 'button'; handle.className = 'risk-handle ' + item[0].toLowerCase(); handle.textContent = item[0]; handle.title = 'Drag ' + item[0] + ' level'; chartStage.appendChild(handle); makeRiskDraggable(handle, o, item[0], riskLines[item[0]]); overlayItems.push({ order: o, kind: item[0], els: [handle] }); });
+            const riskHandles = [];
+            [['TP', 'takeProfit'], ['SL', 'stopLoss']].forEach(function (item) {
+                const zone = document.createElement('div'); zone.className = 'risk-zone ' + item[0].toLowerCase();
+                const handle = document.createElement('button'); handle.type = 'button'; handle.className = 'limit-risk-handle ' + item[0].toLowerCase(); handle.textContent = item[0]; handle.title = 'Drag to set ' + (item[0] === 'TP' ? 'take profit' : 'stop loss');
+                const pnlLabel = document.createElement('span'); pnlLabel.className = 'risk-pnl ' + item[0].toLowerCase(); handle.appendChild(pnlLabel);
+                if (draft) chartStage.appendChild(zone);
+                chartStage.appendChild(handle);
+                makeLimitRiskDraggable(handle, o, item[0], item[1], riskLines, zone, pnlLabel);
+                riskHandles.push(handle);
+                overlayItems.push({ order: o, kind: 'limitRisk', riskType: item[0], field: item[1], action: action, els: [handle], zone: draft ? zone : null, pnlLabel: pnlLabel });
+            });
+            function keepRiskHover(event) {
+                const next = event.relatedTarget;
+                if (next === bar || next === action || bar.contains(next) || action.contains(next) || riskHandles.some(function (el) { return el === next || el.contains(next); })) return;
+                bar.classList.remove('show-risk');
+            }
+            action.addEventListener('pointerenter', function () { bar.classList.add('show-risk'); });
+            action.addEventListener('pointerleave', keepRiskHover);
+            bar.addEventListener('pointerenter', function () { bar.classList.add('show-risk'); });
+            bar.addEventListener('pointerleave', keepRiskHover);
+            riskHandles.forEach(function (handle) {
+                handle.addEventListener('pointerenter', function () { bar.classList.add('show-risk'); });
+                handle.addEventListener('pointerleave', keepRiskHover);
+            });
         });
         syncOverlays();
     }
+    function renderPositionOverlays() {
+        const active = candlesticks && visibleCandleCount ? account.positions : [];
+        const sig = active.map(function (p) { return [p.id, p.side, p.entryPrice, p.units, p.takeProfit || '', p.stopLoss || ''].join(':'); }).join('|');
+        if (sig === positionOverlaySig) return;
+        positionOverlaySig = sig;
+        positionLines.forEach(function (line) { try { candlesticks.removePriceLine(line); } catch (_) {} });
+        positionLines = []; positionOverlayItems = [];
+        chartStage.querySelectorAll('.position-level, .position-risk-handle').forEach(function (el) { el.remove(); });
+        active.forEach(function (position) {
+            const line = candlesticks.createPriceLine({ price: position.entryPrice, color: '#2563eb', lineWidth: 2, lineStyle: LightweightCharts.LineStyle.Solid, axisLabelVisible: true, title: position.side === 'buy' ? 'LONG' : 'SHORT' });
+            positionLines.push(line);
+            Object.defineProperty(position, '_riskLines', { value: {}, configurable: true, writable: true });
+            [['takeProfit', '#16a34a', 'TP'], ['stopLoss', '#f97316', 'SL']].forEach(function (risk) {
+                if (!position[risk[0]]) return;
+                const riskLine = candlesticks.createPriceLine({ price: position[risk[0]], color: risk[1], lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: risk[2] });
+                position._riskLines[risk[0]] = riskLine; positionLines.push(riskLine);
+            });
+            const level = document.createElement('div'); level.className = 'position-level';
+            const info = document.createElement('div'); info.className = 'position-info';
+            const close = document.createElement('button'); close.type = 'button'; close.className = 'position-x'; close.setAttribute('aria-label', 'Close position'); close.title = 'Close position'; close.textContent = '×';
+            close.addEventListener('click', function () { closePosition(position, latestPrice()); });
+            const side = document.createElement('strong'); side.className = 'position-direction ' + position.side; side.textContent = position.side === 'buy' ? 'LONG' : 'SHORT';
+            const units = document.createElement('span'); units.className = 'position-units';
+            const profit = document.createElement('strong'); profit.className = 'position-live-pnl';
+            info.append(close, side, units, profit); level.appendChild(info); chartStage.appendChild(level);
+            const controls = [];
+            [['TP', 'takeProfit'], ['SL', 'stopLoss']].forEach(function (entry) {
+                const handle = document.createElement('button'); handle.type = 'button'; handle.className = 'position-risk-handle ' + entry[0].toLowerCase(); handle.textContent = entry[0]; handle.title = 'Drag to set ' + (entry[0] === 'TP' ? 'take profit' : 'stop loss');
+                handle.addEventListener('pointerdown', function (event) { dragPositionRisk(event, position, entry[1], handle, line); });
+                level.appendChild(handle); controls.push(handle);
+            });
+            info.addEventListener('pointerenter', function () { level.classList.add('show-risk'); });
+            info.addEventListener('pointerleave', function (event) { if (!level.contains(event.relatedTarget)) level.classList.remove('show-risk'); });
+            positionOverlayItems.push({ position: position, line: line, level: level, info: info, units: units, profit: profit, controls: controls });
+        });
+        syncOverlays();
+    }
+    function dragPositionRisk(event, position, field, handle, line) {
+        event.preventDefault(); event.stopPropagation(); handle.setPointerCapture(event.pointerId);
+        const rect = container.getBoundingClientRect();
+        function move(e) {
+            const raw = candlesticks.coordinateToPrice(e.clientY - rect.top);
+            if (raw === null) return;
+            const distance = Math.abs(raw - position.entryPrice);
+            if (distance < 0.000002) position[field] = null;
+            else {
+                const isTp = field === 'takeProfit';
+                const correct = position.side === 'buy' ? (isTp ? raw > position.entryPrice : raw < position.entryPrice) : (isTp ? raw < position.entryPrice : raw > position.entryPrice);
+                if (!correct) return;
+                position[field] = Number(raw.toFixed(6));
+            }
+            const price = position[field];
+            const existing = position._riskLines || (position._riskLines = {});
+            if (existing[field]) { try { candlesticks.removePriceLine(existing[field]); } catch (_) {} positionLines = positionLines.filter(function (item) { return item !== existing[field]; }); delete existing[field]; }
+            if (price) { existing[field] = candlesticks.createPriceLine({ price: price, color: field === 'takeProfit' ? '#16a34a' : '#f97316', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: field === 'takeProfit' ? 'TP' : 'SL' }); positionLines.push(existing[field]); }
+            syncOverlays();
+        }
+        function finish(e) {
+            if (e.pointerId !== event.pointerId) return;
+            handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', finish); handle.removeEventListener('pointercancel', finish);
+            renderAccount();
+        }
+        handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', finish); handle.addEventListener('pointercancel', finish);
+    }
     function syncOverlays() {
-        if (!overlayItems.length || !candlesticks) return;
+        if (!candlesticks) return;
         const h = container.clientHeight;
         overlayItems.forEach(function (it) {
+            if (it.kind === 'limitRisk') {
+                const entryY = candlesticks.priceToCoordinate(it.order.entryPrice);
+                const show = entryY !== null && entryY >= 0 && entryY <= h;
+                const handle = it.els[0];
+                const riskY = it.order[it.field] ? candlesticks.priceToCoordinate(it.order[it.field]) : null;
+                handle.classList.toggle('has-risk', Boolean(it.order[it.field]));
+                const riskOffset = it.order.side === 'buy'
+                    ? (it.riskType === 'TP' ? -27 : 27)
+                    : (it.riskType === 'TP' ? 27 : -27);
+                handle.style.top = (riskY !== null ? riskY : entryY + riskOffset) + 'px';
+                handle.style.left = (it.action.offsetLeft + it.action.offsetWidth / 2 - handle.offsetWidth / 2) + 'px';
+                handle.style.display = show ? '' : 'none';
+                it.pnlLabel.textContent = it.order[it.field] ? signedMoney(projectedPnl(it.order, it.order[it.field])) : '';
+                if (it.zone && it.order[it.field] && riskY !== null) {
+                    it.zone.style.display = '';
+                    it.zone.style.top = Math.min(entryY, riskY) + 'px';
+                    it.zone.style.height = Math.max(1, Math.abs(entryY - riskY)) + 'px';
+                } else if (it.zone) it.zone.style.display = 'none';
+                return;
+            }
             const price = it.kind === 'entry' ? it.order.entryPrice : it.kind === 'TP' ? it.order.takeProfit : it.order.stopLoss;
             const y = price ? candlesticks.priceToCoordinate(price) : null;
             const show = y !== null && y >= 0 && y <= h;
@@ -175,8 +327,38 @@
                 el.style.display = show ? '' : 'none';
                 if (show) el.style.top = y + 'px';
             });
+            if (it.kind === 'entry' && show) { const label = it.els[0].querySelector('.limit-price'); if (label) label.textContent = it.order.entryPrice.toFixed(6); }
+            if ((it.kind === 'TP' || it.kind === 'SL') && show) {
+                it.pnlLabel.textContent = signedMoney(projectedPnl(it.order, price));
+                if (it.zone) { const entryY = candlesticks.priceToCoordinate(it.order.entryPrice); if (entryY !== null) { it.zone.style.top = Math.min(entryY, y) + 'px'; it.zone.style.height = Math.max(1, Math.abs(entryY - y)) + 'px'; } }
+            }
+        });
+        const priceNow = latestPrice();
+        positionOverlayItems.forEach(function (it) {
+            const p = it.position, y = candlesticks.priceToCoordinate(p.entryPrice);
+            const show = y !== null && y >= 0 && y <= h;
+            it.level.style.display = show ? '' : 'none';
+            if (!show) return;
+            it.level.style.top = y + 'px';
+            it.units.textContent = p.units.toLocaleString() + ' units';
+            const value = priceNow ? pnl(p, priceNow) : 0;
+            it.profit.textContent = signedMoney(value);
+            it.profit.classList.toggle('positive', value >= 0); it.profit.classList.toggle('negative', value < 0);
+            it.controls.forEach(function (handle) {
+                const field = handle.classList.contains('tp') ? 'takeProfit' : 'stopLoss';
+                const riskPrice = p[field];
+                handle.classList.toggle('has-risk', Boolean(riskPrice));
+                if (riskPrice) {
+                    const riskY = candlesticks.priceToCoordinate(riskPrice);
+                    if (riskY !== null) handle.style.top = (riskY - y) + 'px';
+                } else handle.style.removeProperty('top');
+                handle.textContent = handle.classList.contains('tp') ? 'TP' : 'SL';
+            });
         });
     }
+    function signedMoney(value) { return (value >= 0 ? '+' : '-') + money(value); }
+    function projectedPnl(order, exitPrice) { return (order.side === 'buy' ? exitPrice - order.entryPrice : order.entryPrice - exitPrice) * order.units; }
+    function updateLimitLabels(order) { overlayItems.forEach(function (it) { if (it.order === order && it.pnlLabel) it.pnlLabel.textContent = signedMoney(projectedPnl(order, it.kind === 'TP' ? order.takeProfit : order.stopLoss)); }); }
     function positionLimitAdd(y, price) {
         if (typeof y !== 'number' || !Number.isFinite(y)) {
             if (!limitAdd.parentElement.matches(':hover')) scheduleLimitHide();
@@ -200,7 +382,7 @@
     }
     limitAdd.parentElement.addEventListener('pointerenter', function () { clearTimeout(limitHoverTimer); });
     limitAdd.parentElement.addEventListener('pointerleave', scheduleLimitHide);
-    function makeRiskDraggable(handle, order, type, line) {
+    function makeRiskDraggable(handle, order, type, line, zone, pnlLabel) {
         handle.addEventListener('pointerdown', function (event) {
             handle.setPointerCapture(event.pointerId);
             function move(e) {
@@ -217,6 +399,8 @@
                 if (y === null) return;
                 handle.style.top = y + 'px';
                 if (line) line.applyOptions({ price: normalized });
+                if (zone) { const entryY = candlesticks.priceToCoordinate(order.entryPrice); if (entryY !== null) { zone.style.top = Math.min(entryY, y) + 'px'; zone.style.height = Math.max(1, Math.abs(entryY - y)) + 'px'; } }
+                pnlLabel.textContent = signedMoney(projectedPnl(order, normalized));
             }
             function finish(e) {
                 if (e.pointerId !== event.pointerId) return;
@@ -231,15 +415,145 @@
             event.preventDefault();
         });
     }
+    function makeLimitRiskDraggable(handle, order, type, field, riskLines, zone, pnlLabel) {
+        handle.addEventListener('pointerdown', function (event) {
+            event.preventDefault(); event.stopPropagation(); handle.setPointerCapture(event.pointerId);
+            const rect = container.getBoundingClientRect();
+            function move(e) {
+                const rawPrice = candlesticks.coordinateToPrice(e.clientY - rect.top);
+                if (rawPrice === null) return;
+                const distance = Math.abs(rawPrice - order.entryPrice);
+                if (distance < 0.000002) order[field] = null;
+                else {
+                    const isTp = type === 'TP';
+                    const correct = order.side === 'buy' ? (isTp ? rawPrice > order.entryPrice : rawPrice < order.entryPrice) : (isTp ? rawPrice < order.entryPrice : rawPrice > order.entryPrice);
+                    if (!correct) return;
+                    order[field] = Number(rawPrice.toFixed(6));
+                }
+                const previousLine = riskLines[type];
+                if (previousLine) {
+                    try { candlesticks.removePriceLine(previousLine); } catch (_) {}
+                    limitLines = limitLines.filter(function (line) { return line !== previousLine; });
+                    delete riskLines[type];
+                }
+                if (order[field]) {
+                    riskLines[type] = candlesticks.createPriceLine({ price: order[field], color: type === 'TP' ? '#16a34a' : '#f97316', lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: type });
+                    limitLines.push(riskLines[type]);
+                }
+                pnlLabel.textContent = order[field] ? signedMoney(projectedPnl(order, order[field])) : '';
+                if (zone) {
+                    if (!order[field]) zone.style.display = 'none';
+                    else {
+                        const entryY = candlesticks.priceToCoordinate(order.entryPrice), riskY = candlesticks.priceToCoordinate(order[field]);
+                        zone.style.display = '';
+                        zone.style.top = Math.min(entryY, riskY) + 'px';
+                        zone.style.height = Math.max(1, Math.abs(entryY - riskY)) + 'px';
+                    }
+                }
+                syncOverlays();
+            }
+            function finish(e) {
+                if (e.pointerId !== event.pointerId) return;
+                handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', finish); handle.removeEventListener('pointercancel', finish);
+                renderAccount();
+            }
+            handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', finish); handle.addEventListener('pointercancel', finish);
+        });
+    }
+    function makeEntryDraggable(handle, order, line) {
+        handle.addEventListener('pointerdown', function (event) {
+            if (event.target.closest('.limit-price')) event.preventDefault();
+            handle.setPointerCapture(event.pointerId);
+            function move(e) {
+                const rect = container.getBoundingClientRect();
+                const rawPrice = candlesticks.coordinateToPrice(e.clientY - rect.top);
+                if (rawPrice === null) return;
+                const normalized = Number(rawPrice.toFixed(6));
+                const delta = normalized - order.entryPrice;
+                order.entryPrice = normalized;
+                line.applyOptions({ price: normalized });
+                if (order.takeProfit) order.takeProfit = Number((order.takeProfit + delta).toFixed(6));
+                if (order.stopLoss) order.stopLoss = Number((order.stopLoss + delta).toFixed(6));
+                if (order._riskLines && order._riskLines.TP) order._riskLines.TP.applyOptions({ price: order.takeProfit });
+                if (order._riskLines && order._riskLines.SL) order._riskLines.SL.applyOptions({ price: order.stopLoss });
+                const y = candlesticks.priceToCoordinate(normalized);
+                if (y !== null) handle.style.top = y + 'px';
+                updateLimitLabels(order);
+                syncOverlays();
+            }
+            function finish(e) {
+                if (e.pointerId !== event.pointerId) return;
+                handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', finish); handle.removeEventListener('pointercancel', finish);
+                renderAccount();
+            }
+            handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', finish); handle.addEventListener('pointercancel', finish); event.preventDefault();
+        });
+    }
+    function confirmLimit(order) {
+        if (order.status !== 'draft') return;
+        const input = chartStage.querySelector('.limit-units');
+        const units = input ? Number(input.value) : Number(order.units);
+        if (!Number.isSafeInteger(units) || units < 1) { orderStatus.textContent = 'Enter a whole number of units greater than zero.'; return; }
+        order.units = units;
+        order.status = 'pending'; order.confirmedAt = Date.now(); draftOrderId = null;
+        orderStatus.textContent = (order.side === 'buy' ? 'Buy' : 'Sell') + ' limit confirmed at ' + order.entryPrice.toFixed(6) + '.';
+        renderAccount();
+    }
+    function createDraftLimit(side, price, units, takeProfit, stopLoss) {
+        if (!visibleCandleCount) { orderStatus.textContent = 'Load candles before creating a limit order.'; return; }
+        if (draftOrderId) { orderStatus.textContent = 'Confirm or cancel the current limit order first.'; return; }
+        const entry = Number(Number(price).toFixed(6));
+        if (!Number.isFinite(entry) || entry <= 0) { orderStatus.textContent = 'Enter a valid limit price.'; return; }
+        const order = { id: Date.now() + Math.random(), side: side, units: units, entryPrice: entry, takeProfit: takeProfit || null, stopLoss: stopLoss || null, status: 'draft', createdAt: Date.now() };
+        draftOrderId = order.id;
+        account.orders.push(order);
+        accountView = 'orders';
+        accountTabs.forEach(function (tab) { tab.classList.toggle('is-active', tab.dataset.view === 'orders'); });
+        renderAccount();
+        orderStatus.textContent = (side === 'buy' ? 'Buy' : 'Sell') + ' limit preview. Drag the entry and optionally add TP / SL, then confirm.';
+    }
+    function openPosition(order, fillPrice, candle) {
+        const now = Date.now();
+        const position = {
+            id: 'position-' + order.id,
+            side: order.side,
+            units: order.units,
+            entryPrice: fillPrice,
+            openedAt: now,
+            filledCandleIndex: visibleCandleCount,
+            takeProfit: order.takeProfit || null,
+            stopLoss: order.stopLoss || null,
+            orderId: order.id
+        };
+        account.positions.push(position);
+        order.status = 'filled'; order.filledAt = now; order.filledCandleIndex = visibleCandleCount;
+        account.markers.push({ time: candle.time, side: order.side, units: order.units, price: fillPrice });
+        renderAccount(); renderMarkers();
+        return position;
+    }
+    function closePosition(position, price, message) {
+        const index = account.positions.indexOf(position);
+        if (index < 0) return;
+        account.balance += pnl(position, price);
+        account.positions.splice(index, 1);
+        const linkedOrder = account.orders.find(function (o) { return o.id === position.orderId; });
+        if (linkedOrder) { linkedOrder.status = 'closed'; linkedOrder.closedAt = Date.now(); }
+        orderStatus.textContent = message || ((position.side === 'buy' ? 'Long' : 'Short') + ' closed at ' + price.toFixed(6) + '.');
+        renderAccount();
+    }
     function fillLimit(order) {
         if (order.status !== 'pending') return;
-        order.status = 'filled'; order.filledAt = Date.now();
-        account.positions.push({ side: order.side, units: order.units, entryPrice: order.entryPrice, openedAt: order.filledAt, takeProfit: order.takeProfit, stopLoss: order.stopLoss, orderId: order.id });
-        const candle = allCandles[Math.max(0, visibleCandleCount - 1)]; account.markers.push({ time: candle.time, side: order.side, units: order.units, price: order.entryPrice });
-        renderAccount(); renderMarkers(); showToast((order.side === 'buy' ? 'Long' : 'Short') + ' limit filled at ' + order.entryPrice.toFixed(6));
+        const candle = allCandles[Math.max(0, visibleCandleCount - 1)];
+        openPosition(order, order.entryPrice, candle);
+        showToast((order.side === 'buy' ? 'Long' : 'Short') + ' limit filled at ' + order.entryPrice.toFixed(6));
     }
     limitAdd.addEventListener('click', function () { limitMenu.hidden = !limitMenu.hidden; });
-    limitMenu.querySelectorAll('[data-limit-side]').forEach(function (button) { button.addEventListener('click', function () { const side = button.dataset.limitSide; limitMenu.hidden = true; if (!visibleCandleCount) { orderStatus.textContent = 'Load candles before creating a limit order.'; return; } const price = crosshairLimitPrice || latestPrice(); const units = Math.max(1, Number(unitsInput.value) || 1); const buy = side === 'buy'; const entry = Number(price.toFixed(6)); account.orders.push({ id: Date.now() + Math.random(), side: side, units: units, entryPrice: entry, takeProfit: Number((entry + (buy ? 0.001 : -0.001)).toFixed(6)), stopLoss: Number((entry + (buy ? -0.001 : 0.001)).toFixed(6)), status: 'pending', createdAt: Date.now() }); accountView = 'orders'; accountTabs.forEach(function (tab) { tab.classList.toggle('is-active', tab.dataset.view === 'orders'); }); renderAccount(); orderStatus.textContent = (buy ? 'Buy' : 'Sell') + ' limit set at ' + entry.toFixed(6) + '. Drag TP and SL to adjust.'; }); });
+    limitMenu.querySelectorAll('[data-limit-side]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const side = button.dataset.limitSide; limitMenu.hidden = true;
+            createDraftLimit(side, crosshairLimitPrice || latestPrice(), Math.max(1, Number(unitsInput.value) || 1), null, null);
+        });
+    });
 
     orderForm.addEventListener('submit', function (event) {
         event.preventDefault();
@@ -249,14 +563,19 @@
         const candle = allCandles[visibleCandleCount - 1];
         const tp = Number(document.getElementById('take-profit').value) || null;
         const sl = Number(document.getElementById('stop-loss').value) || null;
-        if ((tp && (selectedSide === 'buy' ? tp <= price : tp >= price)) || (sl && (selectedSide === 'buy' ? sl >= price : sl <= price))) { orderStatus.textContent = 'Take profit and stop loss must be on the correct side of the entry price.'; return; }
-        const pos = { side: selectedSide, units: units, entryPrice: price, openedAt: Date.now(), takeProfit: tp, stopLoss: sl };
-        account.positions.push(pos);
-        account.markers.push({ time: candle.time, side: selectedSide, units: units, price: price });
+        if (selectedOrderType === 'market' && ((tp && (selectedSide === 'buy' ? tp <= price : tp >= price)) || (sl && (selectedSide === 'buy' ? sl >= price : sl <= price)))) { orderStatus.textContent = 'Take profit and stop loss must be on the correct side of the entry price.'; return; }
+        if (selectedOrderType === 'limit') {
+            const entry = Number(limitPriceInput.value);
+            if (!Number.isFinite(entry) || entry <= 0) { orderStatus.textContent = 'Enter a valid limit price.'; return; }
+            if ((tp && (selectedSide === 'buy' ? tp <= entry : tp >= entry)) || (sl && (selectedSide === 'buy' ? sl >= entry : sl <= entry))) { orderStatus.textContent = 'Take profit and stop loss must be on the correct side of the limit price.'; return; }
+            createDraftLimit(selectedSide, entry, units, tp, sl);
+            return;
+        }
+        const order = { id: Date.now() + Math.random(), side: selectedSide, units: units, entryPrice: price, takeProfit: tp, stopLoss: sl, status: 'market', createdAt: Date.now() };
+        account.orders.push(order);
+        openPosition(order, price, candle);
         orderStatus.textContent = (selectedSide === 'buy' ? 'Long' : 'Short') + ' opened: ' + units + ' ' + pair + ' at ' + price.toFixed(6) + '.';
-        showToast(units.toLocaleString() + ' units | ' + pair + ' | ' + new Date().toLocaleTimeString() + ' | ' + money(price * units));
-        renderAccount();
-        renderMarkers();
+        showToast(units.toLocaleString() + ' ' + pair + ' | ' + (selectedSide === 'buy' ? 'Long' : 'Short') + ' | ' + price.toFixed(6));
     });
 
     const chart = LightweightCharts.createChart(container, {
@@ -298,6 +617,7 @@
         const candle = allCandles[visibleCandleCount - 1];
         account.orders.forEach(function (o) { if (o.status !== 'pending') return; const hit = o.side === 'buy' ? candle.low <= o.entryPrice : candle.high >= o.entryPrice; if (hit) fillLimit(o); });
         account.positions = account.positions.filter(function (p) {
+            if (p.filledCandleIndex === visibleCandleCount) return true;
             const hitTarget = p.takeProfit && (p.side === 'buy' ? candle.high >= p.takeProfit : candle.low <= p.takeProfit);
             const hitStop = p.stopLoss && (p.side === 'buy' ? candle.low <= p.stopLoss : candle.high >= p.stopLoss);
             if (!hitTarget && !hitStop) return true;
