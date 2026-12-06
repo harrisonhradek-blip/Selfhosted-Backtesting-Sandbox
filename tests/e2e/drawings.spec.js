@@ -141,6 +141,24 @@ try {
     await loadRange(page,'2024-01-01','2024-01-02');
     assert.equal(await page.locator('#drawing-toolbar button:disabled').count(),0);
     assert.equal(await page.getByRole('button',{name:'Magnet',exact:true}).getAttribute('aria-pressed'),'false');
+    // Exercise the chart crosshair limit menu through real pointer clicks and
+    // verify each side creates a visible draft with its matching confirmation.
+    const tradeChart=await page.locator('#chart-container').boundingBox();
+    await page.mouse.move(tradeChart.x+tradeChart.width*.45,tradeChart.y+tradeChart.height*.45);
+    const limitAdd=page.locator('#limit-add');
+    await limitAdd.waitFor({state:'visible'});
+    await limitAdd.click();
+    const limitMenu=page.locator('#limit-menu');
+    await limitMenu.locator('[data-limit-side="buy"]').click();
+    await page.locator('.limit-level.is-draggable').waitFor({state:'visible'});
+    assert.equal(await page.locator('.limit-action').textContent(),'Confirm buy');
+    await page.locator('.limit-cancel-x').click();
+    await page.mouse.move(tradeChart.x+tradeChart.width*.45,tradeChart.y+tradeChart.height*.45);
+    await limitAdd.click();
+    await limitMenu.locator('[data-limit-side="sell"]').click();
+    await page.locator('.limit-level.is-draggable').waitFor({state:'visible'});
+    assert.equal(await page.locator('.limit-action').textContent(),'Confirm sell');
+    await page.locator('.limit-cancel-x').click();
     await chooseTool(page,'Trendline');
     assert.equal(await page.evaluate(()=>window.__drawings.activeTool),'trendline','toolbar remains clickable during start-card fade');
     await page.keyboard.press('Escape');
