@@ -6,6 +6,7 @@
     const endInput = document.getElementById('end-date');
     const rangePresetButtons = Array.from(document.querySelectorAll('[data-range-years]'));
     const loadButton = document.getElementById('load-button');
+    const cancelRangeButton = document.getElementById('cancel-range-button');
     const startCard = document.querySelector('.chart-start-card');
     const startCardTitle = document.getElementById('start-card-title');
     const playbackControls = document.getElementById('playback-controls');
@@ -95,7 +96,7 @@
     const resetAccountDialog = document.getElementById('reset-account-dialog');
     const cancelResetAccount = document.getElementById('cancel-reset-account');
     const confirmResetAccount = document.getElementById('confirm-reset-account');
-    const savedRangeKey = 'eurusd-chart-range-v1';
+    let savedRangeKey = 'eurusd-chart-range-v1';
     const defaultRangeEnd = '2025-01-02';
     const darkModeKey = 'eurusd-dark-mode-v1';
     let hasLoadedRange = false;
@@ -121,8 +122,34 @@
         startCardTitle.textContent = 'Change date range';
         startCard.classList.remove('is-hidden', 'is-loading');
         startCard.classList.toggle('is-range-editor', hasLoadedRange);
-        if (hasLoadedRange) startCard.querySelector('.start-card-copy').textContent = 'Choose a different date range to load more EUR/USD candles.';
+        cancelRangeButton.hidden = !hasLoadedRange;
+        if (hasLoadedRange) startCard.querySelector('.start-card-copy').textContent = 'Choose a different date range to load more ' + pair + ' candles.';
         document.body.classList.add('start-overlay-active');
+    });
+    cancelRangeButton.addEventListener('click', function () {
+        if (cancelRangeButton.hidden || startCard.classList.contains('is-loading')) return;
+        if (pendingPairCancelSymbol) {
+            pairHistory = pairHistory.filter(function (symbol) { return symbol !== pairSymbol; });
+            try { localStorage.setItem(pairHistoryKey, JSON.stringify(pairHistory)); } catch (_) {}
+            renderPairHistory();
+            pairSymbol = pendingPairCancelSymbol; pendingPairCancelSymbol = null; pair = pairLabel(pairSymbol);
+            savedRangeKey = pairSymbol === 'EURUSD' ? 'eurusd-chart-range-v1' : 'chart-range-v1-' + pairSymbol;
+            const state = pairState[pairSymbol];
+            allCandles = state ? state.candles : []; timeframeCandles = state ? state.tfCandles : [];
+            visibleCandleCount = state ? state.visible : 0; hasLoadedRange = !!(state && state.loaded);
+            selectedTimeframe = pairProgress[pairSymbol] && pairProgress[pairSymbol].timeframe || '1m';
+            timeframeButtons.forEach(function (button) { const active = button.dataset.timeframe === selectedTimeframe; button.classList.toggle('is-active', active); button.setAttribute('aria-pressed', String(active)); });
+            document.querySelector('.app-title').textContent = pair + ' Candle Viewer';
+            document.getElementById('chart-container').setAttribute('aria-label', pair + ' candlestick chart');
+            document.getElementById('submit-pair').textContent = pair;
+            candlesticks.setData([]); if (allCandles.length && visibleCandleCount) renderVisibleCandles(true);
+            playbackControls.hidden = !allCandles.length; updateOrderAvailability();
+            try { const range = JSON.parse(localStorage.getItem(savedRangeKey)); if (range) { startInput.value = range.start; endInput.value = range.end; } } catch (_) {}
+        }
+        startCard.classList.add('is-hidden');
+        startCard.classList.remove('is-range-editor');
+        document.body.classList.remove('start-overlay-active');
+        window.setTimeout(function () { startCard.hidden = true; }, 340);
     });
     settingsButton.addEventListener('click', function () {
         settingsMenu.hidden = !settingsMenu.hidden;
@@ -171,7 +198,74 @@
     const toastTitle = document.getElementById('order-toast-title');
     const toastDetails = document.getElementById('order-toast-details');
     const toastQueue = [];
-    const pair = 'EUR/USD';
+    let pair = 'EUR/USD';
+    let pairSymbol = 'EURUSD';
+    const pairCatalog = ['EURUSD','GBPUSD','USDJPY','USDCHF','USDCAD','AUDUSD','NZDUSD','EURGBP','EURJPY','EURCHF','EURCAD','EURAUD','EURNZD','GBPJPY','GBPCHF','GBPCAD','GBPAUD','GBPNZD','AUDJPY','AUDCAD','AUDCHF','AUDNZD','CADJPY','CADCHF','CHFJPY','NZDJPY','NZDCAD','NZDCHF'];
+    const pairSearch = document.getElementById('pair-search-input');
+    const pairPopover = document.getElementById('pair-search-popover');
+    const pairResults = document.getElementById('pair-search-results');
+    const pairHistoryList = document.getElementById('pair-history-list');
+    const pairHistoryKey = 'chart-pair-history-v1';
+    const pairProgressKey = 'chart-pair-progress-v1';
+    let pairProgress = {};
+    try { pairProgress = JSON.parse(localStorage.getItem(pairProgressKey)) || {}; } catch (_) {}
+    let pairHistory = [];
+    try { pairHistory = JSON.parse(localStorage.getItem(pairHistoryKey)) || []; } catch (_) {}
+    pairHistory = ['EURUSD'].concat(pairHistory.filter(function (symbol) { return symbol !== 'EURUSD'; })).slice(0, 8);
+    const pairState = {};
+    let pendingPairCancelSymbol = null;
+    function pairLabel(symbol) { return symbol.slice(0, 3) + '/' + symbol.slice(3); }
+    function renderPairHistory() {
+        pairHistoryList.replaceChildren();
+        pairHistory.filter(function (symbol) { return pairCatalog.includes(symbol); }).forEach(function (symbol) {
+            const button = document.createElement('button'); button.type = 'button'; button.className = 'pair-history-item'; button.textContent = pairLabel(symbol);
+            button.addEventListener('click', function () { selectPair(symbol); }); pairHistoryList.appendChild(button);
+        });
+        if (!pairHistoryList.children.length) { const empty = document.createElement('p'); empty.className = 'pair-history-empty'; empty.textContent = 'Pairs you open will appear here'; pairHistoryList.appendChild(empty); }
+    }
+    function renderPairResults(query) {
+        pairResults.replaceChildren();
+        const matches = pairCatalog.filter(function (symbol) { return !query || symbol.includes(query.replace('/', '')); }).slice(0, 12);
+        matches.forEach(function (symbol) {
+            const button = document.createElement('button'); button.type = 'button'; button.className = 'pair-result'; button.setAttribute('role', 'option');
+            button.innerHTML = '<span class="pair-result-name">' + pairLabel(symbol) + '</span><span class="pair-result-action"><span>load new pair</span><b aria-hidden="true">→</b></span>';
+            button.addEventListener('click', function () { selectPair(symbol); }); pairResults.appendChild(button);
+        });
+        pairPopover.hidden = false; pairSearch.setAttribute('aria-expanded', 'true');
+        requestAnimationFrame(function () { pairPopover.classList.add('is-open'); });
+    }
+    function closePairSearch() { pairPopover.classList.remove('is-open'); pairSearch.setAttribute('aria-expanded', 'false'); window.setTimeout(function () { if (!pairPopover.classList.contains('is-open')) pairPopover.hidden = true; }, 180); }
+    function selectPair(symbol) {
+        if (symbol === pairSymbol) { closePairSearch(); pairSearch.value = ''; return; }
+        const previousPairWasLoaded = hasLoadedRange;
+        const previousPairSymbol = pairSymbol;
+        pairState[pairSymbol] = { candles: allCandles, tfCandles: timeframeCandles, visible: visibleCandleCount, loaded: hasLoadedRange };
+        pairSymbol = symbol; pair = pairLabel(symbol); savedRangeKey = symbol === 'EURUSD' ? 'eurusd-chart-range-v1' : 'chart-range-v1-' + symbol;
+        const progress = pairProgress[symbol];
+        selectedTimeframe = progress && progress.timeframe || '1m';
+        timeframeButtons.forEach(function (button) { const active = button.dataset.timeframe === selectedTimeframe; button.classList.toggle('is-active', active); button.setAttribute('aria-pressed', String(active)); });
+        document.querySelector('.app-title').textContent = pair + ' Candle Viewer';
+        document.getElementById('chart-container').setAttribute('aria-label', pair + ' candlestick chart');
+        document.getElementById('submit-pair').textContent = pair;
+        const state = pairState[symbol];
+        pendingPairCancelSymbol = previousPairWasLoaded && !(state && state.loaded) ? previousPairSymbol : null;
+        allCandles = state ? state.candles : []; timeframeCandles = state ? state.tfCandles : []; visibleCandleCount = state ? state.visible : 0; hasLoadedRange = !!(state && state.loaded);
+        candlesticks.setData([]); if (allCandles.length && visibleCandleCount) renderVisibleCandles(true); playbackControls.hidden = !allCandles.length; updateOrderAvailability();
+        let range = null; try { range = JSON.parse(localStorage.getItem(savedRangeKey)); } catch (_) {}
+        if (range && range.start && range.end) { startInput.value = range.start; endInput.value = range.end; }
+        startCard.hidden = false; startCardTitle.textContent = state && state.loaded ? 'Change date range' : 'Get started';
+        startCard.querySelector('.start-card-copy').textContent = 'Choose a date range to load ' + pair + ' candles.';
+        startCard.classList.remove('is-hidden', 'is-loading'); startCard.classList.toggle('is-range-editor', !!(state && state.loaded));
+        cancelRangeButton.hidden = !(hasLoadedRange || previousPairWasLoaded);
+        document.body.classList.add('start-overlay-active');
+        pairHistory = [symbol].concat(pairHistory.filter(function (item) { return item !== symbol; })).slice(0, 8);
+        try { localStorage.setItem(pairHistoryKey, JSON.stringify(pairHistory)); } catch (_) {}
+        renderPairHistory(); pairSearch.value = ''; closePairSearch();
+    }
+    pairSearch.addEventListener('focus', function () { renderPairResults(pairSearch.value.trim().toUpperCase()); renderPairHistory(); });
+    pairSearch.addEventListener('input', function () { renderPairResults(pairSearch.value.trim().toUpperCase()); });
+    document.addEventListener('click', function (event) { if (!event.target.closest('#pair-search-wrap')) closePairSearch(); });
+    renderPairHistory();
     const initialCandleCount = 100;
     let playbackSpeedMs = 500;
     let allCandles = [];
@@ -992,6 +1086,8 @@
         do { visibleCandleCount += 1; renderVisibleCandles(); }
         while (visibleCandleCount < allCandles.length && (sourceBucketTimes[visibleCandleCount - 1] || bucketStartSeconds(allCandles[visibleCandleCount - 1].time, selectedTimeframe)) === currentBucket);
         status.textContent = visibleCandleCount + ' of ' + allCandles.length + ' candles shown.';
+        pairProgress[pairSymbol] = { start: startInput.value, end: endInput.value, visible: visibleCandleCount, timeframe: selectedTimeframe };
+        try { localStorage.setItem(pairProgressKey, JSON.stringify(pairProgress)); } catch (_) {}
         if (visibleCandleCount >= allCandles.length) stopPlayback();
         return true;
     }
@@ -1069,7 +1165,7 @@
 
     let timeframeRequestId = 0;
     async function fetchCandlePayload(start, end, timeframe) {
-        const query = new URLSearchParams({ symbol: 'EURUSD', start: start, end: end, tf: timeframe });
+        const query = new URLSearchParams({ symbol: pairSymbol, start: start, end: end, tf: timeframe });
         const response = await fetch('/api/candles?' + query.toString());
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error && payload.error.message ? payload.error.message : 'The candle request failed.');
@@ -1085,6 +1181,8 @@
             const payload = await fetchCandlePayload(range.start, range.end, timeframe);
             if (requestId !== timeframeRequestId) return;
             selectedTimeframe = timeframe;
+            pairProgress[pairSymbol] = Object.assign({}, pairProgress[pairSymbol] || {}, { timeframe: timeframe });
+            try { localStorage.setItem(pairProgressKey, JSON.stringify(pairProgress)); } catch (_) {}
             timeframeCandles = payload.candles || [];
             rebuildSourceBucketTimes();
             renderChartCursor(true);
@@ -1142,7 +1240,7 @@
                 sourceBucketTimes = [];
                 visibleChartCandles = [];
                 visibleCandleCount = 0;
-                window.drawingDatasetKey = 'eurusd:' + start + ':' + end;
+                window.drawingDatasetKey = pairSymbol.toLowerCase() + ':' + start + ':' + end;
                 window.dispatchEvent(new CustomEvent('drawing-dataset-loaded', { detail: { datasetKey: window.drawingDatasetKey } }));
                 window.dispatchEvent(new CustomEvent('drawing-candles-changed'));
                 candlesticks.setData([]);
@@ -1157,11 +1255,12 @@
             allCandles = payload.candles;
             timeframeCandles = chartPayload.candles || [];
             rebuildSourceBucketTimes();
-            window.drawingDatasetKey = 'eurusd:' + start + ':' + end;
+            window.drawingDatasetKey = pairSymbol.toLowerCase() + ':' + start + ':' + end;
             window.dispatchEvent(new CustomEvent('drawing-dataset-loaded', { detail: { datasetKey: window.drawingDatasetKey } }));
             hasLoadedRange = true;
             try { localStorage.setItem(savedRangeKey, JSON.stringify({ start: start, end: end })); } catch (_) {}
-            visibleCandleCount = Math.min(initialCandleCount, allCandles.length);
+            const progress = pairProgress[pairSymbol];
+            visibleCandleCount = Math.min(progress && progress.start === start && progress.end === end ? progress.visible : initialCandleCount, allCandles.length);
             renderVisibleCandles(true);
             chart.timeScale().fitContent();
             status.textContent = visibleCandleCount + ' of ' + allCandles.length + ' candles shown.';
@@ -1169,7 +1268,7 @@
             startCard.classList.remove('is-loading');
             startCard.classList.add('is-hidden');
             startCard.classList.remove('is-range-editor');
-            startCard.querySelector('.start-card-copy').textContent = 'Choose a date range to load EUR/USD candles.';
+            startCard.querySelector('.start-card-copy').textContent = 'Choose a date range to load ' + pair + ' candles.';
             startCardTitle.textContent = 'Get started';
             window.setTimeout(function () {
                 startCard.hidden = true;
@@ -1178,6 +1277,10 @@
             playButton.disabled = visibleCandleCount >= allCandles.length;
             stepButton.disabled = visibleCandleCount >= allCandles.length;
             updateOrderAvailability();
+            pairState[pairSymbol] = { candles: allCandles, tfCandles: timeframeCandles, visible: visibleCandleCount, loaded: hasLoadedRange };
+            pairProgress[pairSymbol] = { start: start, end: end, visible: visibleCandleCount, timeframe: selectedTimeframe };
+            try { localStorage.setItem(pairProgressKey, JSON.stringify(pairProgress)); } catch (_) {}
+            pendingPairCancelSymbol = null;
             window.dispatchEvent(new CustomEvent('drawing-candles-changed'));
         } catch (error) {
             window.dispatchEvent(new CustomEvent('drawing-candles-changed'));

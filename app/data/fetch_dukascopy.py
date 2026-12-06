@@ -36,10 +36,14 @@ def download_range(
     *,
     data_dir: Path | None = None,
     offer_side: OfferSide = OfferSide.BID,
+    symbol: str = "EURUSD",
 ) -> list[Path]:
     _validate_range(start, end)
     root = Path(data_dir) if data_dir is not None else PROJECT_ROOT / "data"
-    target_dir = root / "parquet" / "EURUSD"
+    if len(symbol) != 6 or not symbol.isalpha():
+        raise ValueError("symbol must be a six-letter currency pair")
+    dukascopy_symbol = symbol[:3] + "-" + symbol[3:]
+    target_dir = root / "parquet" / symbol
     target_dir.mkdir(parents=True, exist_ok=True)
     now = datetime.now(timezone.utc)
     written: list[Path] = []
@@ -62,7 +66,7 @@ def download_range(
         try:
             fetch_end = min(month_end, now)
             candles = fetch_candles(
-                "EUR-USD", 1, TimeUnit.MINUTE, offer_side, month, fetch_end
+                dukascopy_symbol, 1, TimeUnit.MINUTE, offer_side, month, fetch_end
             )
             frame = to_dataframe(candles)
             if not isinstance(frame.index, pd.DatetimeIndex):
