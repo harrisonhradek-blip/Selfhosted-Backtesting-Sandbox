@@ -1,48 +1,25 @@
-# EUR/USD Backtesting Workbench
+# Trading Sandbox
 
-A self-hosted browser app for exploring historical EUR/USD price action and practicing trades against it. Load one-minute bid candles from Dukascopy, reveal them progressively with candle playback, and use the chart to place simulated market and limit orders with optional stop-loss and take-profit levels.
+A local browser app for replaying historical foreign-exchange candles, practicing simulated trades, and annotating charts. Flask serves the page and candle API; the browser handles chart replay, account simulation, and drawings. Historical data is downloaded from Dukascopy and stored on the machine.
 
-This is a local, single-market paper-trading and historical replay tool. It does not connect to a broker, execute live trades, or provide a multi-user account service.
+This is a single-user paper-trading tool. It does not connect to a broker, place live trades, or provide investment advice.
 
-![EUR/USD Backtesting Workbench preview](docs/image.png)
+![Trading Sandbox preview](docs/image.png)
 
-## What it does
+## Features
 
-- Downloads EUR/USD one-minute bid candles from Dukascopy and stores them locally as monthly Parquet files.
-- Loads a selected UTC date range and displays it as a responsive candlestick chart.
-- Starts each loaded range with up to 100 candles visible. Step through candles one at a time or play/pause the replay at a configurable interval.
-- Places simulated long or short market positions at the latest visible candle close. Set units and optional take-profit and stop-loss prices.
-- Previews buy or sell limit orders at a chart price. Drag the entry, stop-loss, and take-profit levels, set units, then confirm; confirmed orders remain visible in the chart until filled or cancelled. Sell orders require enough open EUR units.
-- Tracks simulated balance, equity, open positions, and outstanding orders. Historical candles trigger pending limit orders and close positions when their stop or target is reached.
-- Saves the paper account, positions, and orders in the browser's local storage.
-- Provides chart drawings for trendlines, horizontal lines, rays, vertical lines, and rectangles, with per-range persistence and undo/redo.
+- Search and load any of 28 supported currency pairs, using Dukascopy bid candles.
+- Choose one-minute, three-minute, five-minute, 15-minute, 30-minute, one-hour, four-hour, daily, weekly, or monthly chart candles. Larger timeframes are resampled from stored one-minute data.
+- Select a UTC date range or use the one-year and two-year presets. The end date is exclusive. New ranges start with up to 100 candles revealed.
+- Step through candles or play and pause the replay at a configurable interval. Positions, pending orders, stops, targets, and liquidation are evaluated as the replay advances.
+- Place simulated market orders at the latest revealed close, or create buy and sell limit orders from the order panel or chart. Edit order levels and optional stop loss / take profit, confirm or cancel orders, and review positions and orders in the account panel.
+- Track account value, realized and unrealized P&L, and available funds. The paper account starts with $100,000 and can be reset from Settings.
+- Draw, select, move, resize, restyle, hide, delete, undo, and redo rectangles, trendlines, horizontal lines, rays, and vertical lines.
+- Switch between light and dark themes. The account panel can be resized or collapsed.
 
-## Drawing tools
+## Requirements and installation
 
-Use the vertical toolbar inside the chart. Choose two points by dragging or clicking twice for rectangles, trendlines, and rays. Horizontal and vertical lines use one click. Select a drawing to move or edit it; use its handles to resize it. Double-click a tool to keep it selected for repeated drawings. The magnet toggle snaps to nearby bar prices.
-
-- **Rectangle:** a filled and bordered range box that stays aligned to bars and prices.
-- **Trendline:** a finite straight segment from its first point to its second.
-- **Horizontal line:** a price level across the full chart, independent of horizontal pan and zoom.
-- **Ray:** starts at its origin, points through its second point, and continues in that direction to the chart edge.
-- **Vertical line:** spans the chart height at a whole-bar position and is independent of vertical price movement.
-
-| Shortcut | Action |
-| --- | --- |
-| Alt+T / Alt+H / Alt+R / Alt+V / Alt+B | Trendline / horizontal / ray / vertical / rectangle |
-| Esc | Cancel drawing or deselect |
-| Delete / Backspace | Delete selected drawing |
-| Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z / Ctrl/Cmd+Y | Undo / redo drawings |
-
-Drawings save in local storage under the selected date range and are independent of paper-account resets. They use the chart's linear price scale; logarithmic scale is unsupported.
-
-Optional checks require Node.js. Run unit tests with `node --test`. The Playwright browser check is development-only: run `npm install`, install a Playwright Chromium browser with `npx playwright install chromium`, then run `npm run test:e2e`. It starts Flask when Python is available; otherwise it serves the real page template and static assets through a local Node harness. The candle API is intercepted with synthetic data. The application itself still runs with Python only. On localhost, `window.__drawings` exposes drawing and toolbar state for development checks.
-
-Manual checklist: create each tool by its supported gestures; select, move, resize and restyle drawings; undo and redo changes; reload and change date ranges; pan, zoom, and step replay with drawings in the future area; verify order overlays and the limit-order + button remain usable.
-
-## Requirements
-
-Python is the only runtime requirement. The chart library is included locally with no CDN; Node.js is needed only for the optional drawing tests.
+Python is required to run the app. Node.js is optional and is only needed for the JavaScript drawing tests. The chart library is vendored in the repository; the frontend does not use a CDN or require a build step.
 
 ### Windows (PowerShell)
 
@@ -60,54 +37,94 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-## Get candle data
-
-The app downloads missing months automatically when you request a date range. You can also prefetch data from the command line:
-
-```sh
-python scripts/download_data.py --start 2024-01-01 --end 2024-02-01
-```
-
-Dates use UTC, and the end date is exclusive. The downloader fetches whole calendar months touched by the range and stores files at `data/parquet/EURUSD/YYYY-MM.parquet`. Completed past months are marked so reruns can skip them; the `data/` directory is gitignored. Downloads require internet access to Dukascopy. Market closures such as weekends naturally have no candles.
-
-## Run
+## Run the app
 
 ```sh
 python run.py
 ```
 
-Open <http://127.0.0.1:5000>, choose a start and end date (or use the 1 year / 2 years quick range buttons), and select **Confirm**. The requested dates are sent to the local Flask API; missing month files are fetched before the exact selected window is returned. Large ranges can take a while, especially on the first load while monthly files download. Responses support up to 1,000,000 candles.
+Open <http://127.0.0.1:5000>. Search for a currency pair, choose a date range, and select **Confirm**. On the first request for a month, the server downloads and stores that month's data from Dukascopy before returning candles. The first request can take time and requires internet access. Later requests reuse the local files. The development server runs with Flask debug mode enabled.
 
-After loading:
+After the candles load, use the timeframe buttons to change aggregation. Use the playback controls to reveal candles. To trade, choose Market or Limit and Buy or Sell, enter units, optionally set stop loss and take profit, and submit. Limit orders can also be started with the **+** control at the chart crosshair; adjust the entry and risk levels, then confirm. Open positions and orders appear in the account panel.
 
-1. Use the playback controls to step through the candles or play them at the desired speed.
-2. Select **Buy** or **Sell**, enter units, optionally set stop loss and take profit, then submit to open a simulated position at the latest visible close.
-3. Use the **+** control beside the chart to preview a limit order at the crosshair price. Adjust the entry and risk levels, set units, then confirm. Review or cancel confirmed orders in the **Orders** tab.
-4. Follow balance, equity, positions, and orders in the account panel. Stops, targets, and limit entries are evaluated as replayed candles become visible.
+## Supported instruments and timeframes
 
-## Data and simulation notes
+The pair search supports these 28 symbols:
 
-- The only supported instrument is EUR/USD, using Dukascopy bid candles at one-minute intervals.
-- All input dates and candle timestamps use UTC. Selected ranges include the start and exclude the end.
-- FX market gaps remain gaps; the app does not synthesize candles for weekends or other closed periods.
-- Replay and order/account state run in the browser. Account state is stored in local storage for this browser and is not shared with the server or synced across devices.
-- The account is a simplified paper-trading model for historical practice. It does not model spreads, commissions, slippage, margin, financing, or broker execution. If a candle crosses both a stop and target, the current replay logic resolves the target first; results should not be treated as execution-accurate backtest results.
+`EURUSD`, `GBPUSD`, `USDJPY`, `USDCHF`, `USDCAD`, `AUDUSD`, `NZDUSD`, `EURGBP`, `EURJPY`, `EURCHF`, `EURCAD`, `EURAUD`, `EURNZD`, `GBPJPY`, `GBPCHF`, `GBPCAD`, `GBPAUD`, `GBPNZD`, `AUDJPY`, `AUDCAD`, `AUDCHF`, `AUDNZD`, `CADJPY`, `CADCHF`, `CHFJPY`, `NZDJPY`, `NZDCAD`, and `NZDCHF`.
+
+The API accepts `1m`, `3m`, `5m`, `15m`, `30m`, `1h`, `4h`, `1D`, `1W`, and `1M`. Dukascopy one-minute candles are stored locally; larger intervals are aggregated by the server from those minute candles. Intraday buckets are aligned to UTC epoch boundaries; daily buckets start at 00:00 UTC, weekly buckets at Monday 00:00 UTC, and monthly buckets at the first day of the month. FX market closures remain gaps: the app does not create weekend candles.
+
+## Chart drawings
+
+Use the toolbar on the chart. Trendlines, rays, and rectangles use two points; horizontal and vertical lines use one. Select a drawing to move or edit it, and drag its handles to resize it. Double-click a drawing tool to keep it active for repeated drawings. The magnet control snaps anchors to nearby candle prices. Drawing properties include color, line width, and line style; rectangles also have fill opacity.
+
+| Shortcut | Action |
+| --- | --- |
+| Alt+T / Alt+H / Alt+R / Alt+V / Alt+B | Trendline / horizontal line / ray / vertical line / rectangle |
+| Esc | Cancel drawing or deselect |
+| Delete / Backspace | Delete selected drawing |
+| Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z / Ctrl/Cmd+Y | Undo / redo drawings |
+
+Drawings are saved in browser local storage separately for each pair and selected date range. The app supports a linear price scale; drawing placement on a logarithmic scale is unsupported. Drawings are limited to 500 per dataset.
+
+## Data storage and account behavior
+
+Monthly source files are saved under `data/parquet/<SYMBOL>/YYYY-MM.parquet`. Completed past months receive a `.complete` marker; the current month can be refreshed on a later request. The `data/` directory is gitignored. There is no separate command-line prefetch script in this repository; requesting a date range in the app or calling the candle API triggers downloads for missing month files.
+
+All dates and candle timestamps use UTC. Selected ranges include the start and exclude the end. API responses are limited to 1,000,000 candles; choose a shorter range if that limit is exceeded.
+
+Replay and paper-account state live in browser local storage. Account state is shared across pairs in that browser profile, while loaded replay progress, selected timeframe, and range are tracked per pair. Settings such as theme and account panel size, pair history, and chart drawings are also stored locally. Clearing browser site data removes these saved values. Data files remain on the server machine and are not synchronized to the browser or other devices.
+
+The account is a simplified practice model. It uses candle bid prices and does not model bid/ask spreads, commissions, slippage, financing, or broker execution. Position value and P&L are calculated in the account's displayed dollar model without currency conversion for non-USD quote currencies. If a candle reaches both a stop loss and take profit, take profit is applied first. Liquidation occurs when unrealized losses reach available funds. These simplifications mean results are not execution-accurate backtest results.
 
 ## API
 
-`GET /api/candles?symbol=EURUSD&start=YYYY-MM-DD&end=YYYY-MM-DD&tf=1m` returns the requested candles as UTC Unix-second OHLC records. The API supports up to 1,000,000 candles per response, enough for a two-year EUR/USD minute replay. Invalid dates/ranges return `400`; download failures return `502`; unavailable data returns `404`; ranges over the candle cap return `413`.
+`GET /api/candles?symbol=EURUSD&start=2024-01-01&end=2024-02-01&tf=1m`
+
+Parameters:
+
+- `symbol`: one of the supported six-letter pairs; defaults to `EURUSD`.
+- `start`, `end`: required dates in `YYYY-MM-DD` form, interpreted as UTC. The end is exclusive.
+- `tf`: supported timeframe listed above; defaults to `1m`.
+
+The JSON response contains `symbol`, `start`, `end`, `count`, and a `candles` array. Each candle has a UTC Unix timestamp in seconds in `time`, plus numeric `open`, `high`, `low`, and `close` values; `volume` is included when available. Invalid symbols, timeframes, dates, and ranges return `400`; download errors return `502`; unavailable month data returns `404`; requests above the candle cap return `413`.
+
+## Development checks
+
+The dependency-free JavaScript drawing unit tests require Node.js:
+
+```sh
+npm run test:drawings
+```
+
+The Playwright browser check is optional. Install the declared development dependency and Chromium, then run it:
+
+```sh
+npm install
+npx playwright install chromium
+npm run test:e2e
+```
+
+The browser check intercepts the candle API with synthetic data. It starts Flask if Python is available; otherwise it serves the actual template and static assets through a local Node harness. On localhost, `window.__drawings` exposes drawing state for development checks.
 
 ## Project layout
 
 ```text
 app/
-  data/                 Dukascopy downloader and Parquet store
-  web/                  Flask routes, templates, styles, and chart/replay UI
-scripts/
-  download_data.py      Optional command-line data prefetch
-data/parquet/           Downloaded monthly data (gitignored)
-docs/                   Architecture notes and preview image
-run.py                  Flask development server entry point
+  data/
+    fetch_dukascopy.py   Dukascopy downloader and monthly Parquet writer
+    store.py             Monthly file loading, range filtering, resampling, cache
+    timeframes.py        Supported timeframes and UTC candle aggregation
+  web/
+    routes_api.py        Candle API
+    routes_pages.py      Flask page route
+    templates/           Page templates
+    static/              Styles, chart/replay UI, drawings, vendored chart library
+data/parquet/            Downloaded monthly data (gitignored)
+docs/                    Architecture notes and preview image
+tests/                   Python and optional Playwright checks
+run.py                   Flask development server entry point
+requirements.txt         Python dependencies
+package.json             Optional Node / Playwright development scripts
 ```
-
-Python dependencies are listed in `requirements.txt`. Lightweight Charts is served from `app/web/static/vendor/`, so the frontend needs no package manager or external CDN.

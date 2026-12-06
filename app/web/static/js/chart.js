@@ -823,6 +823,11 @@
         order.units = units;
         order.status = 'pending'; order.confirmedAt = Date.now(); draftOrderId = null;
         orderStatus.textContent = (order.side === 'buy' ? 'Buy' : 'Sell') + ' limit confirmed at ' + order.entryPrice.toFixed(6) + '.';
+        // The currently revealed candle is already part of the backtest. Check
+        // it at confirmation so an order whose level has already been crossed
+        // does not wait forever for a later candle to trigger it.
+        const candle = allCandles[visibleCandleCount - 1];
+        if (limitTouched(order, candle)) fillLimit(order);
         showToast('Order placed', order, order.entryPrice);
         renderAccount();
     }
@@ -893,6 +898,9 @@
         if (order.status !== 'pending') return;
         const candle = allCandles[Math.max(0, visibleCandleCount - 1)];
         openPosition(order, order.entryPrice, candle);
+    }
+    function limitTouched(order, candle) {
+        return order.side === 'buy' ? candle.low <= order.entryPrice : candle.high >= order.entryPrice;
     }
     limitAdd.addEventListener('click', function () { limitMenu.hidden = !limitMenu.hidden; });
     limitMenu.querySelectorAll('[data-limit-side]').forEach(function (button) {
@@ -1053,7 +1061,7 @@
         renderChartCursor(Boolean(rebuildChart));
         // Historical playback honors optional exits once a candle crosses the level.
         const candle = allCandles[visibleCandleCount - 1];
-        account.orders.forEach(function (o) { if (o.status !== 'pending') return; const hit = o.side === 'buy' ? candle.low <= o.entryPrice : candle.high >= o.entryPrice; if (hit) fillLimit(o); });
+        account.orders.forEach(function (o) { if (o.status !== 'pending') return; if (limitTouched(o, candle)) fillLimit(o); });
         account.positions = account.positions.filter(function (p) {
             if (p.filledCandleIndex === visibleCandleCount) return true;
             const hitTarget = p.takeProfit && (p.side === 'buy' ? candle.high >= p.takeProfit : candle.low <= p.takeProfit);
