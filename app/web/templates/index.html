@@ -33,6 +33,7 @@
     <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7M21 5l-7 7 7 7"/></svg></button>
     <div class="chart-stage">
         <div id="chart-container" aria-label="EUR/USD candlestick chart"></div>
+        <div class="chart-pair-title" aria-live="polite"><span class="pair-flags" id="chart-pair-flags" aria-hidden="true"></span><span id="chart-pair-name">Euro / U.S. Dollar</span></div>
         <div id="drawing-toolbar" class="drawing-toolbar" aria-label="Drawing tools"></div>
         <div id="drawing-properties" class="drawing-properties" hidden></div>
         <div id="drawing-clear-confirm" class="drawing-clear-confirm" hidden><span>Clear all drawings?</span><button type="button" data-action="confirm">Clear</button><button type="button" data-action="cancel">Cancel</button></div>
@@ -71,7 +72,7 @@
     </div>
     <div class="account-detail-row">
         <div class="account-summary"><h2>Account</h2><p>Open positions <strong id="position-summary">None</strong></p></div>
-        <div class="positions-section"><div class="account-tabs"><button type="button" class="account-tab is-active" data-view="positions">Positions</button><button type="button" class="account-tab" data-view="orders">Orders</button></div><div id="positions-list" class="positions-list"><p class="empty-positions">No open positions</p></div></div>
+        <div class="positions-section"><div class="account-tabs"><button type="button" class="account-tab is-active" data-view="positions">Positions</button><button type="button" class="account-tab" data-view="orders">Orders</button><button type="button" class="account-tab" data-view="history">History</button></div><div id="positions-list" class="positions-list"><p class="empty-positions">No open positions</p></div></div>
     </div>
     <button id="account-panel-toggle" class="account-panel-toggle" type="button" aria-label="Collapse account panel" aria-expanded="true" title="Collapse account panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 14 7-7 7 7M5 21l7-7 7 7"/></svg></button>
 </section>
@@ -80,7 +81,7 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='vendor/lightweight-charts.standalone.production.js') }}"></script>
-<script src="{{ url_for('static', filename='js/chart.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/chart.js') }}"></script>
 <script type="module" src="{{ url_for('static', filename='js/drawings/index.js') }}"></script>
 {% endblock %}
 

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Trade Journal · Trading Sandbox</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='journal.css') }}">
+</head>
+<body class="journal-page">
+    <header class="journal-header"><a href="/" class="journal-brand">Trading Sandbox</a><div><a href="/">Chart</a><button id="export-csv" type="button">Export CSV</button><div class="journal-settings"><button id="journal-settings-button" class="settings-button" type="button" aria-label="Settings" aria-expanded="false" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.5-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 3.1a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2l-2 1.5 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-3.1a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button><div id="journal-settings-menu" class="settings-menu" hidden><h2>Settings</h2><label class="theme-option" for="journal-dark-mode-toggle"><span>Dark mode</span><input id="journal-dark-mode-toggle" type="checkbox"><span class="theme-switch" aria-hidden="true"></span></label></div></div></div><label class="theme-option" for="journal-trade-snapshots-toggle"><span>Trade snapshots</span><input id="journal-trade-snapshots-toggle" type="checkbox"><span class="theme-switch" aria-hidden="true"></span></label></header>
+    <main class="journal-main">
+        <div class="journal-heading"><div><h1>Trade journal</h1><p>Review closed trades, keep notes, and track results.</p><p class="journal-currency-note">For comparable P&amp;L stats, select one pair. All pairs can combine different quote currencies.</p></div><label>Pair<select id="pair-filter"><option value="all">All pairs</option></select></label></div>
+        <section id="journal-stats" class="journal-stats" aria-live="polite"></section>
+        <section class="journal-chart-card"><div class="section-heading"><div><h2>Equity curve</h2><p>Starting balance plus cumulative P&amp;L</p></div><div id="drawdown-label" class="drawdown-label"></div></div><svg id="equity-chart" viewBox="0 0 900 440" preserveAspectRatio="none" role="img" aria-label="Account equity curve"></svg></section>
+        <section class="journal-trades"><div class="section-heading"><div><h2>Trade reviews</h2><p id="trade-count"></p></div></div><div id="trade-list"></div></section>
+    </main>
+    <script src="{{ url_for('static', filename='js/journal.js') }}"></script>
+</body>
+</html>

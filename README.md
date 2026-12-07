@@ -18,35 +18,31 @@ This is a single-user paper-trading tool. It does not connect to a broker, place
 - Draw, select, move, resize, restyle, hide, delete, undo, and redo rectangles, trendlines, horizontal lines, rays, and vertical lines.
 - Switch between light and dark themes. The account panel can be resized or collapsed.
 
-## Requirements and installation
-
-Python is required to run the app. Node.js is optional and is only needed for the JavaScript drawing tests. The chart library is vendored in the repository; the frontend does not use a CDN or require a build step.
-
-### Windows (PowerShell)
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-```
-
-### macOS / Linux
-
-```sh
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-```
-
 ## Run the app
 
+Python is required. Node.js is optional and is only needed for the JavaScript drawing tests. The chart library is vendored in the repository; the frontend does not use a CDN or require a build step.
+
+Run the included launcher from the project folder. It creates `.venv` if needed, installs the requirements, and starts the app. The same command works on Windows, macOS, and Linux:
+
 ```sh
-python run.py
+python launch.py
 ```
 
 Open <http://127.0.0.1:5000>. Search for a currency pair, choose a date range, and select **Confirm**. On the first request for a month, the server downloads and stores that month's data from Dukascopy before returning candles. The first request can take time and requires internet access. Later requests reuse the local files. The development server runs with Flask debug mode enabled.
 
+## Run with Docker
+
+Install and start Docker Desktop, then run these commands from the project folder:
+
+```powershell
+docker compose up --build
+```
+
+Open <http://localhost:5000>. Compose stores downloaded candle data in the local `data/` directory, so it remains available after the container is stopped or rebuilt. Stop the app with **Ctrl+C**, or run `docker compose down` in another terminal. The first candle request for a month downloads data from Dukascopy and requires internet access.
+
 After the candles load, use the timeframe buttons to change aggregation. Use the playback controls to reveal candles. To trade, choose Market or Limit and Buy or Sell, enter units, optionally set stop loss and take profit, and submit. Limit orders can also be started with the **+** control at the chart crosshair; adjust the entry and risk levels, then confirm. Open positions and orders appear in the account panel.
+
+Open **Journal** from the chart header or visit `/journal` to review completed trades, filter by pair, add notes and comma-separated tags, inspect performance statistics and the equity curve, or export the selected trades as CSV. Notes and tags are stored separately in browser local storage. New trades save stable IDs, replay candle timestamps, entry and exit prices, and risk levels; older history entries remain readable but do not have the fields that were not recorded at the time.
 
 ## Supported instruments and timeframes
 
@@ -77,7 +73,7 @@ All dates and candle timestamps use UTC. Selected ranges include the start and e
 
 Replay and paper-account state live in browser local storage. Account state is shared across pairs in that browser profile, while loaded replay progress, selected timeframe, and range are tracked per pair. Settings such as theme and account panel size, pair history, and chart drawings are also stored locally. Clearing browser site data removes these saved values. Data files remain on the server machine and are not synchronized to the browser or other devices.
 
-The account is a simplified practice model. It uses candle bid prices and does not model bid/ask spreads, commissions, slippage, financing, or broker execution. Position value and P&L are calculated in the account's displayed dollar model without currency conversion for non-USD quote currencies. If a candle reaches both a stop loss and take profit, take profit is applied first. Liquidation occurs when unrealized losses reach available funds. These simplifications mean results are not execution-accurate backtest results.
+The account is a simplified practice model using Dukascopy bid candles. It applies a fixed estimated spread per pair: buys and short exits use ask prices, while sells and long exits use bid prices. When both stop loss and take profit are touched within one source candle, stop loss is applied first. P&L in non-USD quote currencies is converted using the latest loaded USD cross pair when available; without one, it remains in quote-currency units. Commission, slippage, latency, and financing are not modeled. Liquidation occurs when unrealized losses reach available funds. These assumptions still do not represent broker execution.
 
 ## API
 

@@ -1,0 +1,10 @@
+{
+  "pipSizeByQuote": { "JPY": 0.01, "default": 0.0001 },
+  "presets": {
+    "Ideal (no costs)": { "spread_pips": 0, "commission": { "model": "per_lot", "amount": 0 }, "slippage": { "model": "fixed", "amount": 0, "seed": 1 }, "latency_ms": 0, "jitter_ms": 0, "end_of_data": "fill_at_last_close" },
+    "Retail standard": { "spread_pips": 1.2, "commission": { "model": "per_lot", "amount": 0 }, "slippage": { "model": "random", "amount": 0.3, "seed": 1 }, "latency_ms": 0, "jitter_ms": 0, "end_of_data": "fill_at_last_close" },
+    "Raw / ECN": { "spread_pips": 0.2, "commission": { "model": "per_lot", "amount": 3.5 }, "slippage": { "model": "random", "amount": 0.2, "seed": 1 }, "latency_ms": 0, "jitter_ms": 0, "end_of_data": "fill_at_last_close" },
+    "Conservative / prop-firm": { "spread_pips": 1.2, "commission": { "model": "per_lot", "amount": 4 }, "slippage": { "model": "random", "amount": 0.5, "seed": 1 }, "latency_ms": 0, "jitter_ms": 0, "end_of_data": "fill_at_last_close" },
+    "Stress test": { "spread_pips": 2.5, "commission": { "model": "per_lot", "amount": 7 }, "slippage": { "model": "random", "amount": 1, "seed": 1 }, "latency_ms": 60000, "jitter_ms": 0, "end_of_data": "fill_at_last_close" }
+  }
+}

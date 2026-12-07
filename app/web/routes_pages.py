@@ -5,3 +5,7 @@ bp = Blueprint("pages", __name__)
 @bp.route("/")
 def index():
     return render_template("index.html")
+
+@bp.route("/journal")
+def journal():
+    return render_template("journal.html")

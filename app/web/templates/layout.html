@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
@@ -19,9 +19,10 @@
             {% endfor %}
         </nav>
         <h1 class="app-title">Sandbox</h1>
+        <a class="journal-link" href="/journal">Journal</a>
         <div class="settings-wrap">
             <button id="settings-button" class="settings-button" type="button" aria-label="Settings" aria-expanded="false" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.5-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 3.1a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2l-2 1.5 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-3.1a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button>
-            <div id="settings-menu" class="settings-menu" hidden><h2>Settings</h2><label class="theme-option" for="dark-mode-toggle"><span>Dark mode</span><input id="dark-mode-toggle" type="checkbox"><span class="theme-switch" aria-hidden="true"></span></label><button id="reset-account-button" class="reset-account-button" type="button">Reset account</button></div>
+            <div id="settings-menu" class="settings-menu" hidden><h2>Settings</h2><label class="theme-option" for="dark-mode-toggle"><span>Dark mode</span><input id="dark-mode-toggle" type="checkbox"><span class="theme-switch" aria-hidden="true"></span></label><label class="theme-option" for="trade-snapshots-toggle"><span>Trade snapshots</span><input id="trade-snapshots-toggle" type="checkbox"><span class="theme-switch" aria-hidden="true"></span></label><label for="pair-spread">Spread for <span id="spread-pair-name">EUR/USD</span> (pips)<input id="pair-spread" type="number" min="0" step="0.1"></label><section class="execution-settings"><h3>Execution settings</h3><label for="execution-preset">Cost preset<select id="execution-preset"><option>Ideal (no costs)</option><option selected>Retail standard</option><option>Raw / ECN</option><option>Conservative / prop-firm</option><option>Stress test</option><option>Custom</option></select></label><p id="execution-preset-name" aria-live="polite">Retail standard</p><label for="commission-model">Commission model<select id="commission-model"><option value="per_lot">Per standard lot / side</option><option value="per_million">Per million notional / side</option><option value="percent">Percent of notional / side</option></select></label><label for="commission-amount">Commission amount<input id="commission-amount" type="number" min="0" step="0.01"></label><label for="slippage-model">Slippage model<select id="slippage-model"><option value="fixed">Fixed pips</option><option value="random">Random up to pips</option><option value="volatility">Candle range fraction</option></select></label><label for="slippage-amount">Slippage amount<input id="slippage-amount" type="number" min="0" step="0.01"></label><label for="slippage-seed">Slippage seed<input id="slippage-seed" type="number" step="1"></label><label for="latency-ms">Latency (ms)<input id="latency-ms" type="number" min="0" step="1"></label><label for="jitter-ms">Latency jitter (ms)<input id="jitter-ms" type="number" min="0" step="1"></label><label for="latency-end-mode">End of data<select id="latency-end-mode"><option value="fill_at_last_close">Fill at last close</option><option value="cancel_order">Cancel order</option></select></label></section><button id="reset-account-button" class="reset-account-button" type="button">Reset account</button></div>
         </div>
     </header>
 
@@ -38,5 +39,6 @@
     </main>
 
     {% block scripts %}{% endblock %}
+    <script src="{{ url_for('static', filename='js/page-navigation.js') }}"></script>
 </body>
 </html>
