@@ -6,6 +6,7 @@ This is a single-user paper-trading tool. It does not connect to a broker, place
 
 ![Trading Sandbox preview](docs/Animation.gif)
 ![Trading Sandbox preview of limit orders](docs/Animation-2.gif)
+![Journal](docs/image.png)
 
 ## Features
 
