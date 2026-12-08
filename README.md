@@ -15,6 +15,7 @@ This is a single-user paper-trading tool. It does not connect to a broker, place
 - Select a UTC date range or use the one-year and two-year presets. The end date is exclusive. New ranges start with up to 100 candles revealed.
 - Step through candles or play and pause the replay at a configurable interval. Positions, pending orders, stops, targets, and liquidation are evaluated as the replay advances.
 - Place simulated market orders at the latest revealed close, or create buy and sell limit orders from the order panel or chart. Edit order levels and optional stop loss / take profit, confirm or cancel orders, and review positions and orders in the account panel.
+- Configure per-pair execution spread, commission, slippage, and latency in the Execution settings panel, or select a preset from `app/web/static/execution-presets.json`.
 - Track account value, realized and unrealized P&L, and available funds. The paper account starts with $100,000 and can be reset from Settings.
 - Draw, select, move, resize, restyle, hide, delete, undo, and redo rectangles, trendlines, horizontal lines, rays, and vertical lines.
 - Switch between light and dark themes. The account panel can be resized or collapsed.
@@ -74,7 +75,7 @@ All dates and candle timestamps use UTC. Selected ranges include the start and e
 
 Replay and paper-account state live in browser local storage. Account state is shared across pairs in that browser profile, while loaded replay progress, selected timeframe, and range are tracked per pair. Settings such as theme and account panel size, pair history, and chart drawings are also stored locally. Clearing browser site data removes these saved values. Data files remain on the server machine and are not synchronized to the browser or other devices.
 
-The account is a simplified practice model using Dukascopy bid candles. It applies a fixed estimated spread per pair: buys and short exits use ask prices, while sells and long exits use bid prices. When both stop loss and take profit are touched within one source candle, stop loss is applied first. P&L in non-USD quote currencies is converted using the latest loaded USD cross pair when available; without one, it remains in quote-currency units. Commission, slippage, latency, and financing are not modeled. Liquidation occurs when unrealized losses reach available funds. These assumptions still do not represent broker execution.
+The account is a simplified practice model using Dukascopy bid candles. Execution settings configure spread per pair; buys and short exits pay the ask, while sells and long exits use the bid. Commission supports per-lot, per-million, and percentage models. Slippage supports fixed and volatility-scaled amounts, plus seeded random slippage for repeatable runs. Latency includes configurable jitter and queues orders until the next available one-minute candle open; execution always runs on one-minute data, regardless of the displayed chart timeframe. If an order's latency runs beyond the available data, the selected end-of-data setting either cancels it or fills it at the last close. Presets live in `app/web/static/execution-presets.json`. When one candle touches both stop loss and take profit, stop loss is applied first. P&L in non-USD quote currencies is converted using the latest loaded USD cross pair when available; without one, it remains in quote-currency units. Financing and swaps are not modeled. Liquidation occurs when marked equity reaches zero. These assumptions still do not represent broker execution.
 
 ## API
 
@@ -90,9 +91,10 @@ The JSON response contains `symbol`, `start`, `end`, `count`, and a `candles` ar
 
 ## Development checks
 
-The dependency-free JavaScript drawing unit tests require Node.js:
+The dependency-free JavaScript execution and drawing unit tests require Node.js:
 
 ```sh
+npm run test:execution
 npm run test:drawings
 ```
 

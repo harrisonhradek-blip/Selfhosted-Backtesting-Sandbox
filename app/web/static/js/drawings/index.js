@@ -3,17 +3,26 @@ import { DrawingStore } from './store.js';
 import { DrawingsPrimitive } from './primitive.js';
 import { DrawingTools } from './tools.js';
 import { DrawingToolbar } from './toolbar.js';
+import { PositionDrawingManager } from './drawingManager.js';
 
 let state=null;
 
+// chart.js may pause at top-level await while loading execution presets. Wait
+// for its integration instead of permanently skipping toolbar setup.
+window.addEventListener('drawing-chart-ready',initialize,{once:true});
+
 function initialize() {
+    if(state)return;
     try {
         const api=window.drawingChartIntegration;
         const root=document.getElementById('drawing-toolbar');
-        if(!api||!root)throw new Error('Chart drawing integration is unavailable.');
+        if(!api) return;
+        if(!root)throw new Error('Chart drawing integration is unavailable.');
         const toolbar=new DrawingToolbar(root,document.getElementById('drawing-properties'),
             document.getElementById('drawing-clear-confirm'));
         state={api,root,toolbar,store:null,primitive:null,tools:null,enabled:false};
+        state.positionManager=new PositionDrawingManager(api,root);
+        window.addEventListener('drawing-position-tool',()=>{if(state.tools)state.tools.selectTool('select');});
         connectToolbar();
         window.addEventListener('drawing-dataset-loaded',event=>safeDatasetLoad(event.detail.datasetKey));
         window.addEventListener('drawing-candles-changed',()=>updateToolbarEnabled());
@@ -44,7 +53,7 @@ function connectToolbar() {
         const hide=state.store.items.some(item=>!item.hidden);state.store.setHidden(hide);redraw();toolbar.update(state.tools);
     };
     toolbar.onDelete=()=>{state.store.removeSelected();redraw();toolbar.update(state.tools);};
-    toolbar.onClear=()=>{state.store.clear();redraw();toolbar.update(state.tools);};
+    toolbar.onClear=()=>{state.store.clear();state.positionManager.clearAll();redraw();toolbar.update(state.tools);};
     toolbar.onStyle=(style,commit=true)=>styleDrawing(style,commit);
     root.addEventListener('pointerdown',event=>event.stopPropagation());
     document.addEventListener('pointerdown',event=>{

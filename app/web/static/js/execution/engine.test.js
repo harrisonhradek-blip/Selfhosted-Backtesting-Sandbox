@@ -9,8 +9,14 @@ function setup(balance = 1000) {
     return { account, engine: new ExecutionEngine(account, { now: () => ++now }), };
 }
 
+function setupWithSpread(balance = 1000) {
+    const account = { balance, positions: [], orders: [], markers: [], history: [] };
+    let now = 100;
+    return { account, engine: new ExecutionEngine(account, { now: () => ++now, getSpread: () => 0.00008 }) };
+}
+
 test('market order fills immediately and tracks unrealized P/L and margin', () => {
-    const { account, engine } = setup();
+    const { account, engine } = setupWithSpread();
     const result = engine.placeOrder({ side: 'buy', units: 100, price: 1, candle: candle(1, 1, 1, 1, 1) });
     assert.equal(result.ok, true);
     assert.equal(result.events[0].type, 'fill');
@@ -36,7 +42,7 @@ test('limit order fills when candle touches its price, and new fill is protected
 });
 
 test('onCandle closes at SL/TP and records realized history', () => {
-    const { account, engine } = setup();
+    const { account, engine } = setupWithSpread();
     engine.placeOrder({ side: 'buy', units: 100, price: 1, takeProfit: 1.1 });
     const events = engine.onCandle(candle(1, 1.05, 1.2, 1, 1.15));
     assert.equal(events[0].type, 'take-profit');
@@ -61,8 +67,17 @@ test('realized USD/JPY P/L uses a quote-to-USD conversion callback', () => {
     assert.equal(account.history[0].pnl, 100 / 150);
 });
 
+test('manual close uses the engine fill path and keeps the journal cost breakdown', () => {
+    const { account, engine } = setupWithSpread();
+    engine.placeOrder({ id: 'manual-close', side: 'buy', units: 100, price: 1 });
+    const event = engine.closePosition(account.positions[0], 1.01, null, 200, 'manual');
+    assert.equal(event.type, 'manual');
+    assert.equal(account.positions.length, 0);
+    assert.deepEqual(Object.keys(account.history[0].fill).sort(), ['commission', 'entry', 'final_price', 'forced_at_end', 'latency_ms', 'raw_price', 'slippage_cost', 'slippage_cost_account', 'spread_cost', 'submit_time', 'fill_time'].sort());
+});
+
 test('stop loss wins when one candle touches both stop and target', () => {
-    const { account, engine } = setup();
+    const { account, engine } = setupWithSpread();
     engine.placeOrder({ side: 'buy', units: 100, price: 1, stopLoss: .9, takeProfit: 1.1 });
     const events = engine.onCandle(candle(1, 1, 1.2, .8, 1));
     assert.equal(events[0].type, 'stop-loss');
@@ -82,8 +97,20 @@ test('uses configurable spread on buy entry and short exit', () => {
     assert.ok(Math.abs(account.balance - 1000.2) < 1e-9);
 });
 
+test('executionFill applies a configured non-zero spread', () => {
+    const fill = executionFill({ rawPrice: 1, side: 'buy', pair: 'EUR/USD', getSpread: () => .00008 });
+    assert.equal(fill.final_price, 1.00008);
+    assert.equal(fill.spread_cost, .00008);
+});
+
+test('executionFill leaves fill price unchanged at zero spread', () => {
+    const fill = executionFill({ rawPrice: 1, side: 'buy', pair: 'EUR/USD', getSpread: () => 0 });
+    assert.equal(fill.final_price, 1);
+    assert.equal(fill.spread_cost, 0);
+});
+
 test('liquidates all open positions when marked equity reaches zero', () => {
-    const { account, engine } = setup(100);
+    const { account, engine } = setupWithSpread(100);
     engine.placeOrder({ side: 'buy', units: 100, price: 1 });
     const events = engine.onCandle(candle(1, 1, 1, 0, 0));
     assert.equal(events[0].type, 'liquidation');
@@ -167,6 +194,18 @@ test('latency queues without reading future candles and fills exactly on the due
     assert.equal(account.positions[0].entryFill.fill_time, 120000);
 });
 
+test('manual market order with latency waits for the next candle open', () => {
+    const { account, engine } = latencyEngine();
+    const result = engine.placeOrder({ id: 'manual-latency', side: 'sell', units: 100, price: 1, candle: candle(60, 1, 1.1, .9, 1) });
+    assert.equal(result.order.status, 'pending (latency)');
+    assert.equal(account.positions.length, 0);
+    const events = engine.onCandle(candle(120, .98, 1.02, .95, 1));
+    assert.equal(events[0].type, 'fill');
+    assert.equal(account.positions[0].entryFill.raw_price, .98);
+    assert.equal(account.positions[0].entryFill.submit_time, 60000);
+    assert.equal(account.positions[0].entryFill.fill_time, 120000);
+});
+
 test('latency uses the first available candle after a gap and force-fills at end of data', () => {
     const gap = latencyEngine();
     gap.engine.placeOrder({ id: 'gap', side: 'buy', units: 10, price: 1, candle: candle(60, 1, 1, 1, 1) });
@@ -241,4 +280,27 @@ test('a stop triggered on the final candle obeys the end-of-data policy immediat
     const canceled = cancel.engine.onCandle(candle(60, .95, 1, .8, .84), { isLast: true });
     assert.equal(canceled[0].type, 'canceled');
     assert.equal(cancel.account.positions.length, 1);
+});
+
+test('take-profit exits ignore adverse slippage and fill at the level after spread handling', () => {
+    const account = { balance: 1000, positions: [{ id: 'tp-slippage', pair: 'EUR/USD', side: 'buy', units: 100, entryPrice: 1, entryFill: { commission: 0 }, openedAt: 0, takeProfit: 1.1, stopLoss: null, filledCandleIndex: 0 }], orders: [], markers: [], history: [] };
+    const settings = { commission: { model: 'per_lot', amount: 0 }, slippage: { model: 'fixed', amount: 20, seed: 10 }, latency_ms: 0 };
+    const engine = new ExecutionEngine(account, { pair: 'EUR/USD', getSpread: () => .00008, executionSettings: settings });
+    const events = engine.onCandle(candle(10, 1.05, 1.11, 1.04, 1.08));
+    assert.equal(events[0].type, 'take-profit');
+    assert.equal(events[0].price, 1.1);
+    assert.equal(account.history[0].fill.slippage_cost, 0);
+});
+
+test('stop-loss exits retain adverse slippage and seeded results are reproducible', () => {
+    const run = () => {
+        const account = { balance: 1000, positions: [{ id: 'sl-slippage', pair: 'EUR/USD', side: 'buy', units: 100, entryPrice: 1, entryFill: { commission: 0 }, openedAt: 0, takeProfit: null, stopLoss: .9, filledCandleIndex: 0 }], orders: [], markers: [], history: [] };
+        const settings = { commission: { model: 'per_lot', amount: 0 }, slippage: { model: 'random', amount: 10, seed: 1234 }, latency_ms: 0 };
+        const engine = new ExecutionEngine(account, { pair: 'EUR/USD', getSpread: () => .00008, executionSettings: settings });
+        const event = engine.onCandle(candle(10, .95, .96, .89, .92))[0];
+        return { price: event.price, slip: account.history[0].fill.slippage_cost };
+    };
+    const first = run(), again = run();
+    assert.ok(first.price <= .9);
+    assert.deepEqual(first, again);
 });

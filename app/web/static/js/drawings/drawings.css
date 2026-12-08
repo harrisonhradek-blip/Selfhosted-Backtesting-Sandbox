@@ -1,0 +1,9 @@
+.drawing-toolbar [data-position-tool] .position-mark { stroke: #089981; stroke-width: 2.4; }
+.drawing-toolbar [data-position-tool="short"] .position-mark { stroke: #f23645; }
+.position-drawing-menu { position: absolute; z-index: 20; left: 58px; top: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; max-width: min(520px, calc(100% - 70px)); padding: 7px; color: #172033; background: #fff; border: 1px solid #d7dee8; border-radius: 7px; box-shadow: 0 3px 12px #0f172a20; font: 12px Arial,sans-serif; }
+.position-drawing-menu[hidden] { display: none; }
+.position-drawing-menu button { border: 1px solid #d7dee8; border-radius: 4px; background: #fff; color: #172033; padding: 5px 8px; cursor: pointer; }
+.position-drawing-menu input { width: 52px; margin-left: 4px; }
+.position-drawing-menu [data-pnl] { flex-basis: 100%; }
+body.dark-mode .position-drawing-menu { color: #e5e7eb; background: #2b2f33; border-color: #454b52; }
+body.dark-mode .position-drawing-menu button { color: #e5e7eb; background: #34383d; border-color: #555b62; }

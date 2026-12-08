@@ -1,13 +1,14 @@
 # Application architecture
 
-The application downloads and displays EUR/USD one-minute bid candles and supports browser-side replay, paper trading, and chart drawings. Python and the vendored Lightweight Charts bundle are sufficient to run the application.
+The application downloads and displays bid candles for 28 supported currency pairs and supports browser-side replay, paper trading, and chart drawings. Python and the vendored Lightweight Charts bundle are sufficient to run the application.
 
 ## Data flow
 
 ```text
-scripts/download_data.py
-        -> app/data/fetch_dukascopy.py
-        -> data/parquet/EURUSD/YYYY-MM.parquet
+GET /api/candles
+        -> app/web/routes_api.py
+        -> app/data/fetch_dukascopy.py (downloads missing months)
+        -> data/parquet/<SYMBOL>/YYYY-MM.parquet
 
 Browser -> Flask page and /api/candles -> app/data/store.py -> Parquet
                                       -> local Lightweight Charts bundle
@@ -15,19 +16,24 @@ Browser -> Flask page and /api/candles -> app/data/store.py -> Parquet
 
 ## Components
 
-- `app/data/fetch_dukascopy.py` downloads Dukascopy EUR/USD candles by calendar month, converts timestamps to UTC, and atomically writes Parquet files. Completed months have a `.complete` marker so reruns can skip them.
-- `scripts/download_data.py` accepts UTC `--start` and exclusive `--end` dates and invokes the downloader. Any month touched by the requested range is downloaded as a whole calendar month.
+- `app/data/fetch_dukascopy.py` downloads the requested supported currency pair by calendar month, converts timestamps to UTC, and atomically writes Parquet files. Completed months have a `.complete` marker so reruns can skip them.
 - `app/data/store.py` reads monthly files, filters timestamps to `[start, end)`, and formats rows as UTC Unix-second OHLC records.
-- `app/web/routes_api.py` serves `GET /api/candles` for `EURUSD`. It validates the date range, reports missing month files, and caps responses at 50,000 candles.
+- `app/web/routes_api.py` serves `GET /api/candles` for the 28 supported pairs. It validates the date range, downloads missing month files, and caps responses at 1,000,000 candles.
 - `app/web/routes_pages.py` renders the single page. `index.html` provides the date controls and chart container; `chart.js` fetches candles and renders them with the locally vendored Lightweight Charts 4.2.3 bundle.
 - `app/web/static/js/drawings/geometry.js` contains pure coordinate, clipping, snapping, and hit-test helpers. `store.js` validates and persists drawing data per dataset and manages undo/redo. `tools.js` handles pointer gestures, selection, movement, resizing, magnet snapping, and shortcuts. `primitive.js` renders the drawing layers and axis labels through series primitives. `toolbar.js` builds the toolbar and property controls. `index.js` connects these modules to the chart.
 - `run.py` starts the Flask development server.
 
 ## Data and time conventions
 
-Parquet files live under `data/parquet/EURUSD/` and are excluded from Git. All date inputs and stored timestamps use UTC. API ranges include the start and exclude the end. Dukascopy has no candle for market-closed periods, so weekends and other feed gaps remain absent.
+Parquet files live under `data/parquet/<SYMBOL>/` and are excluded from Git. All date inputs and stored timestamps use UTC. API ranges include the start and exclude the end. Dukascopy has no candle for market-closed periods, so weekends and other feed gaps remain absent.
 
-The API response uses Lightweight Charts' candle format: `time` is a UTC Unix timestamp in seconds, with numeric `open`, `high`, `low`, and `close` fields. Missing month files return 404; invalid requests return 400; ranges exceeding the candle limit return 413. Users select shorter ranges instead of the server resampling data.
+The API response uses Lightweight Charts' candle format: `time` is a UTC Unix timestamp in seconds, with numeric `open`, `high`, `low`, and `close` fields. Missing month files return 404; invalid requests return 400; ranges exceeding the 1,000,000-candle limit return 413. The server resamples larger chart intervals from stored one-minute candles.
+
+## Execution engine
+
+`app/web/static/js/execution/engine.js` owns the paper account's execution state machine. Chart controls collect input and render engine results; market and limit entries, manual closes, queued latency fills, stop and take-profit exits, liquidation, and cancellations all use the same engine methods. Execution runs against one-minute candles even when the chart displays a resampled timeframe. A fill selects its raw price after latency handling, then applies spread, adverse slippage where allowed, and commission. Take-profit exits use limit-style fills and cannot receive adverse slippage; stop-loss, manual, and liquidation exits retain it.
+
+The saved account keeps the existing shape: `balance`, `positions`, `markers`, `orders`, `history`, `latencyQueue`, `executionSettings`, and counters. Trade history retains its entry and exit fill breakdown, including raw price, spread, slippage in price and account currency, commission, latency, final price, submit and fill times, and end-of-data status. `app/web/static/execution-presets.json` supplies the selectable execution presets.
 
 ## Dependencies
 

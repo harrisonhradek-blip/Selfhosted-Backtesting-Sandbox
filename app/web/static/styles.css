@@ -22,7 +22,8 @@ body {
     background: #f6f8fb;
 }
 
-body.start-overlay-active::before {
+body.start-overlay-active::before,
+body.appearance-overlay-active::before {
     position: fixed;
     z-index: 4;
     inset: 0;
@@ -41,7 +42,8 @@ body.start-overlay-active::before {
     border-bottom: 1px solid #e8edf3;
     flex: 0 0 auto;
 }
-body.start-overlay-active .topbar > * { filter: blur(6px); pointer-events: none; transition: filter .2s ease; }
+body.start-overlay-active .topbar > *:not(.appearance-menu),
+body.appearance-overlay-active .topbar > *:not(.appearance-menu) { filter: blur(6px); pointer-events: none; transition: filter .2s ease; }
 body.start-overlay-active .sidebar-toggle,
 body.start-overlay-active .drawing-toolbar,
 body.start-overlay-active .drawing-properties,
@@ -528,3 +530,43 @@ body.dark-mode .limit-price, body.dark-mode .limit-units, body.dark-mode .limit-
 }
 
 .journal-cost-summary{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:14px 16px;background:#f5f8fb;border:1px solid #e1e6ed;border-radius:10px;font-size:13px}.journal-cost-summary strong{font-size:14px}body.dark-mode .journal-cost-summary{background:#202326;border-color:#454b52}
+.appearance-open { width:100%; margin:0 0 14px; padding:9px 10px; color:inherit; background:transparent; border:1px solid #d5dce6; border-radius:7px; text-align:left; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+.appearance-open:hover { background:#f3f5f8; }
+.appearance-menu { position:fixed; z-index:12; top:50%; left:50%; width:min(560px,calc(100vw - 28px)); max-height:calc(100dvh - 40px); overflow:auto; padding:20px; color:#172033; background:#fff; border:1px solid #e1e6ed; border-radius:12px; box-shadow:0 18px 48px #0f172a40; opacity:0; transform:translate(-50%,calc(-50% - 9px)) scale(.98); transform-origin:center; transition:opacity .2s ease,transform .2s ease; }
+.appearance-menu.is-open { opacity:1; transform:translate(-50%,-50%) scale(1); }
+.appearance-menu[hidden] { display:none; }
+.appearance-heading { display:flex; align-items:center; gap:9px; margin-bottom:12px; }
+.appearance-heading h2 { margin:0; font-size:16px; }
+.appearance-heading button { width:28px; height:28px; color:inherit; background:transparent; border:0; border-radius:6px; font-size:24px; cursor:pointer; }
+.appearance-presets { display:flex; gap:8px; margin-bottom:14px; }
+.appearance-presets button,.appearance-actions button { padding:7px 10px; color:inherit; background:#f3f5f8; border:1px solid #d5dce6; border-radius:7px; font:inherit; font-size:12px; font-weight:600; cursor:pointer; }
+.appearance-colors { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.appearance-colors label { display:flex; align-items:center; justify-content:space-between; gap:6px; min-height:39px; padding:6px 8px; border:1px solid #e1e6ed; border-radius:7px; font-size:12px; }
+.appearance-colors input[type=color] { width:27px; height:25px; padding:1px; border:1px solid #d5dce6; border-radius:5px; background:transparent; cursor:pointer; }
+.appearance-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:15px; padding-top:12px; border-top:1px solid #e1e6ed; }
+.appearance-actions #appearance-save { color:#fff; background:#2563eb; border-color:#2563eb; }
+body.dark-mode .appearance-menu { color:#e5e7eb; background:#2b2f33; border-color:#454b52; }
+body.dark-mode .appearance-open:hover { background:#34383d; }
+body.dark-mode .appearance-presets button,body.dark-mode .appearance-actions button { color:#e5e7eb; background:#34383d; border-color:#4b5158; }
+body.dark-mode .appearance-actions #appearance-save { color:#fff; background:#2563eb; border-color:#2563eb; }
+body.dark-mode .appearance-colors label,body.dark-mode .appearance-actions { border-color:#454b52; }
+.chart-controls-panel { background:var(--appearance-sidebar-bg,#fff); color:var(--appearance-sidebar-text,#172033); }
+.trading-panel { background:var(--appearance-account-bg,#fff); color:var(--appearance-account-text,#172033); }
+.chart-controls-panel .position-side.buy,.position-side.buy { background:var(--appearance-buy,#2563eb); }
+.chart-controls-panel .position-side.sell,.position-side.sell { background:var(--appearance-sell,#dc2626); }
+.limit-level.buy,.limit-action.buy,.position-level.long { --trade-color:var(--appearance-buy,#2563eb); }
+.limit-level.sell,.limit-action.sell,.position-level.short { --trade-color:var(--appearance-sell,#dc2626); }
+.limit-level.buy::before,.limit-level.sell::before { background:var(--trade-color); }
+.limit-action.buy .limit-action,.limit-action.sell .limit-action { background:var(--trade-color); }
+.position-level.long .position-info,.position-level.short .position-info { border-color:var(--trade-color); }
+.position-direction.buy,.position-direction.sell { background:var(--trade-color); }
+.limit-level.buy { border-color:var(--appearance-buy,#2563eb); }
+.limit-level.sell { border-color:var(--appearance-sell,#dc2626); }
+.limit-action.buy { background:var(--appearance-buy,#2563eb); }
+.limit-action.sell { background:var(--appearance-sell,#dc2626); }
+.position-info { background:var(--trade-color,#2563eb); }
+.trading-panel .account-metrics strong:not(.positive):not(.negative),.trading-panel .account-summary strong { color:var(--appearance-account-text,#172033); }
+.chart-controls-panel,.chart-controls-panel label,.chart-controls-panel h2 { color:var(--appearance-sidebar-text,#172033); }
+body.dark-mode .chart-controls-panel { background:var(--appearance-sidebar-bg,#272a2e); color:var(--appearance-sidebar-text,#e5e7eb); }
+body.dark-mode .trading-panel { background:var(--appearance-account-bg,#272a2e); color:var(--appearance-account-text,#e5e7eb); }
+body.dark-mode .trading-panel .account-metrics strong:not(.positive):not(.negative),body.dark-mode .trading-panel .account-summary strong { color:var(--appearance-account-text,#e5e7eb); }

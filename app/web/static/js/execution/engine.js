@@ -1,16 +1,8 @@
 export const DEFAULT_LEVERAGE = 100;
 
-// Fixed round-trip market conditions, expressed in price units (not pips).
-// Dukascopy candles contain bid prices, so buys and short exits pay the ask.
-export const PAIR_SPREADS = Object.freeze({
-    EURUSD: 0.00008, GBPUSD: 0.00010, USDJPY: 0.008, USDCHF: 0.00010, USDCAD: 0.00012,
-    AUDUSD: 0.00010, NZDUSD: 0.00012, EURGBP: 0.00010, EURJPY: 0.012, EURCHF: 0.00012,
-    EURCAD: 0.00016, EURAUD: 0.00016, EURNZD: 0.00020, GBPJPY: 0.016, GBPCHF: 0.00016,
-    GBPCAD: 0.00020, GBPAUD: 0.00020, GBPNZD: 0.00024, AUDJPY: 0.012, AUDCAD: 0.00014,
-    AUDCHF: 0.00012, AUDNZD: 0.00016, CADJPY: 0.012, CADCHF: 0.00012, CHFJPY: 0.014,
-    NZDJPY: 0.016, NZDCAD: 0.00018, NZDCHF: 0.00016
-});
-export function spreadFor(pair) { return 0; }
+// Account settings provide the configured spread; this neutral fallback keeps
+// engine consumers without a per-pair getter at zero estimated spread.
+export function spreadFor(_pair) { return 0; }
 
 export const DEFAULT_EXECUTION_SETTINGS = Object.freeze({
     spread: {},
@@ -44,13 +36,13 @@ export function executionFill({ rawPrice, side, pair, units = 0, settings = DEFA
     const finalPrice = rawPrice + spreadCost + slip;
     // Commission is computed in account currency after price adjustments, but remains a separate cash charge.
     const quote = String(pair).replace('/', '');
-    const commission = commissionFor(units, finalPrice, pair, settings, convertToUsd);
+    const commission = commissionFor(units, pair, settings, convertToUsd);
     return { raw_price: rawPrice, spread_cost: spreadCost, slippage_cost: slip,
         slippage_cost_account: convertToUsd(Math.abs(slip) * units, quote.slice(3)),
         commission, latency_ms: 0, final_price: finalPrice };
 }
 
-export function commissionFor(units, price, pair, settings, convertToUsd) {
+export function commissionFor(units, pair, settings, convertToUsd) {
     const cfg = settings?.commission || DEFAULT_EXECUTION_SETTINGS.commission;
     const model = cfg.model, amount = Number(cfg.amount) || 0;
     const symbol = String(pair).replace('/', '');
@@ -80,7 +72,7 @@ export function quoteToUsd(amount, currency, priceFor = () => null) {
 
 /** Paper-trading execution state machine. It has no browser or rendering dependencies. */
 export class ExecutionEngine {
-    constructor(account, { leverage = DEFAULT_LEVERAGE, pair = 'EUR/USD', now = () => Date.now(), convertToUsd = (value, currency) => quoteToUsd(value, currency), getSpread = spreadFor, commissionPerUnit = 0, slippage = 0, executionSettings = DEFAULT_EXECUTION_SETTINGS } = {}) {
+    constructor(account, { leverage = DEFAULT_LEVERAGE, pair = 'EUR/USD', now = () => Date.now(), convertToUsd = (value, currency) => quoteToUsd(value, currency), getSpread = spreadFor, executionSettings = DEFAULT_EXECUTION_SETTINGS, executionPreset = null, makeSnapshot = () => null } = {}) {
         if (!account || !Number.isFinite(account.balance)) throw new TypeError('account.balance must be finite');
         this.account = account;
         this.leverage = leverage;
@@ -88,15 +80,16 @@ export class ExecutionEngine {
         this.now = now;
         this.convertToUsd = convertToUsd;
         this.getSpread = getSpread;
-        this.commissionPerUnit = commissionPerUnit;
-        this.slippage = slippage;
         this.executionSettings = executionSettings;
+        this.executionPreset = executionPreset;
+        this.makeSnapshot = makeSnapshot;
         if (!Array.isArray(account.latencyQueue)) account.latencyQueue = [];
         this.candleIndex = 0;
     }
 
     pnl(position, price) { return this.convertToUsd((position.side === 'buy' ? price - position.entryPrice : position.entryPrice - price) * position.units, String(position.pair || this.pair).replace('/', '').slice(3)); }
     marginFor(units, price) { return units * price / this.leverage; }
+    requiredMargin(units, price) { return this.marginFor(units, price) + commissionFor(units, this.pair, this.executionSettings, this.convertToUsd); }
     equity(price) { return this.account.balance + this.account.positions.reduce((sum, p) => sum + this.pnl(p, price), 0); }
     usedMargin() {
         const positions = this.account.positions.reduce((sum, p) => sum + this.marginFor(p.units, p.entryPrice), 0);
@@ -105,7 +98,13 @@ export class ExecutionEngine {
     }
     freeMargin(price) { return Math.max(0, this.equity(price) - this.usedMargin()); }
 
-    placeOrder({ id = `order-${this.now()}`, side, units, type = 'market', price, takeProfit = null, stopLoss = null, candle = null, timestamp = this.now() }) {
+    createDraftOrder({ id = `order-${this.now()}`, side, units, price, takeProfit = null, stopLoss = null, timestamp = this.now() }) {
+        const order = { id, side, units, entryPrice: price, takeProfit, stopLoss, status: 'draft', createdAt: timestamp };
+        this.account.orders.push(order);
+        return order;
+    }
+
+    placeOrder({ id = `order-${this.now()}`, side, units, type = 'market', price, takeProfit = null, stopLoss = null, candle = null, timestamp = this.now(), isLast = false }) {
         if (!['buy', 'sell'].includes(side) || !Number.isSafeInteger(units) || units < 1 ||
             !['market', 'limit'].includes(type) || !Number.isFinite(price) || price <= 0)
             return { ok: false, reason: 'invalid-order' };
@@ -113,28 +112,47 @@ export class ExecutionEngine {
             (stopLoss != null && (!Number.isFinite(stopLoss) || (side === 'buy' ? stopLoss >= price : stopLoss <= price))))
             return { ok: false, reason: 'invalid-risk-level' };
         const mark = candle?.close ?? price;
-        const estimatedCommission = commissionFor(units, price, this.pair, this.executionSettings, this.convertToUsd);
+        const estimatedCommission = commissionFor(units, this.pair, this.executionSettings, this.convertToUsd);
         if (this.marginFor(units, price) + estimatedCommission > this.freeMargin(mark)) return { ok: false, reason: 'insufficient-margin' };
         const submitTime = candle ? candle.time * 1000 : timestamp;
-        const delay = latencyDelay(this.executionSettings, this.executionSettings.slippage?.seed, `${this.account.executionFillCount || 0}:latency:${id}`);
+        this.account.executionSubmitCount = (Number(this.account.executionSubmitCount) || 0) + 1;
+        const delay = latencyDelay(this.executionSettings, this.executionSettings.slippage?.seed, `${this.account.executionSubmitCount}:${this.pair}:${candle?.time || 0}`);
         const sameBucket = !candle || Math.floor(submitTime / 60000) === Math.floor((submitTime + delay) / 60000);
         const order = { id, side, units, type, entryPrice: price, takeProfit, stopLoss, status: type === 'market' ? 'market' : 'pending', createdAt: timestamp, submitTime, latency_ms: delay };
-        this.account.orders.push(order);
+        const existing = this.account.orders.find(o => o.id === id && o.status === 'draft');
+        if (existing) Object.assign(existing, order, type === 'limit' ? { confirmedAt: timestamp } : {});
+        else this.account.orders.push(order);
         const events = [];
         if (delay > 0 && !sameBucket) {
             order.status = 'pending (latency)'; order.latency_pending = true; order.fillTime = submitTime + delay;
             order.reserveMargin = this.marginFor(units, price) + estimatedCommission;
-            this.account.latencyQueue.push({ kind: 'entry', orderId: id, pair: this.pair, fillTime: order.fillTime, submitTime, latency_ms: delay, type });
+            if (isLast) {
+                if (this.executionSettings.end_of_data === 'cancel_order') {
+                    order.status = 'canceled'; order.rejectionReason = 'end-of-data';
+                    this.account.history.push({ id, pair: this.pair, kind: 'order-canceled', reason: 'end-of-data', submittedAt: submitTime, fillTime: order.fillTime });
+                    events.push({ type: 'canceled', order, reason: 'end-of-data' });
+                } else {
+                    order.forcedAtEnd = true; order.status = 'market';
+                    events.push(this.#fill(order, candle.close, candle, timestamp));
+                }
+            } else this.account.latencyQueue.push({ kind: 'entry', orderId: id, pair: this.pair, fillTime: order.fillTime, submitTime, latency_ms: delay, type });
         } else if (type === 'market') events.push(this.#fill(order, price, candle, timestamp));
+        else if (candle && (side === 'buy' ? candle.low <= price : candle.high >= price)) events.push(this.#fill(order, price, candle, timestamp));
         return { ok: true, order, events };
     }
 
-    closePosition(position, price, candle, timestamp = this.now(), reason = 'manual') {
+    closePosition(position, price, candle, timestamp = this.now(), reason = 'manual', isLast = false) {
         if (!this.account.positions.includes(position)) return null;
         if (candle) {
             const submitTime = candle.time * 1000;
-            const delay = latencyDelay(this.executionSettings, this.executionSettings.slippage?.seed, `${position.id}:${candle.time}:${reason}`);
+            const submitCount = reason === 'manual' ? (this.account.executionSubmitCount = (Number(this.account.executionSubmitCount) || 0) + 1) : null;
+            const delay = latencyDelay(this.executionSettings, this.executionSettings.slippage?.seed, reason === 'manual' ? `${submitCount}:${this.pair}:${candle.time}` : `${position.id}:${candle.time}:${reason}`);
             if (delay > 0 && Math.floor(submitTime / 60000) !== Math.floor((submitTime + delay) / 60000)) {
+                if (isLast && this.executionSettings.end_of_data === 'cancel_order') {
+                    this.account.history.push({ id: position.id, pair: position.pair || this.pair, kind: 'order-canceled', reason: 'end-of-data', submittedAt: submitTime, fillTime: submitTime + delay });
+                    return { type: 'canceled', position, reason: 'end-of-data' };
+                }
+                if (isLast) return this.#close(position, candle.close, candle, timestamp, reason, delay, submitTime, true);
                 position.exitPending = true;
                 this.account.latencyQueue.push({ kind: 'exit', positionId: position.id, pair: position.pair || this.pair, fillTime: submitTime + delay, submitTime, latency_ms: delay, reason });
                 return { type: 'queued', position, fillTime: submitTime + delay, latency_ms: delay };
@@ -145,11 +163,53 @@ export class ExecutionEngine {
     }
 
     cancelOrder(orderId) {
-        const order = this.account.orders.find(o => o.id === orderId);
-        if (!order || !['pending', 'pending (latency)', 'market'].includes(order.status)) return false;
-        order.status = 'canceled'; order.canceledAt = this.now();
+        const index = this.account.orders.findIndex(o => o.id === orderId);
+        const order = this.account.orders[index];
+        if (!order || !['draft', 'pending', 'pending (latency)', 'market'].includes(order.status)) return false;
+        this.account.orders.splice(index, 1);
         this.account.latencyQueue = this.account.latencyQueue.filter(item => item.orderId !== orderId);
         return true;
+    }
+
+    updateOrder(orderId, changes) {
+        const order = this.account.orders.find(o => o.id === orderId);
+        if (!order || !['draft', 'pending', 'pending (latency)'].includes(order.status)) return false;
+        Object.assign(order, changes);
+        return true;
+    }
+
+    updatePositionRisk(positionId, changes) {
+        const position = this.account.positions.find(p => p.id === positionId);
+        if (!position || position.exitPending) return false;
+        for (const field of ['takeProfit', 'stopLoss']) if (Object.hasOwn(changes, field)) position[field] = changes[field];
+        return true;
+    }
+
+    cancelClose(positionId) {
+        const position = this.account.positions.find(p => p.id === positionId);
+        if (!position || !position.exitPending) return false;
+        this.account.latencyQueue = this.account.latencyQueue.filter(item => item.positionId !== positionId);
+        position.exitPending = false;
+        return true;
+    }
+
+    cancelPairQueues(pair, reason = 'replay-restarted') {
+        const key = String(pair).replace('/', '');
+        const removed = this.account.latencyQueue.filter(item => String(item.pair || this.pair).replace('/', '') === key);
+        for (const item of removed) {
+            if (item.orderId) {
+                const order = this.account.orders.find(o => o.id === item.orderId);
+                if (order) {
+                    order.status = 'canceled'; order.rejectionReason = reason;
+                    this.account.history.push({ id: order.id, pair: item.pair || this.pair, kind: 'order-canceled', reason, submittedAt: item.submitTime, fillTime: item.fillTime });
+                }
+            }
+            if (item.positionId) {
+                const position = this.account.positions.find(p => p.id === item.positionId);
+                if (position) position.exitPending = false;
+            }
+        }
+        this.account.latencyQueue = this.account.latencyQueue.filter(item => !removed.includes(item));
     }
 
     onCandle(candle, { isLast = false } = {}) {
@@ -164,7 +224,7 @@ export class ExecutionEngine {
             const touched = order.side === 'buy' ? candle.low <= order.entryPrice : candle.high >= order.entryPrice;
             if (touched) {
                 if (order.latency_pending) {
-                    const required = this.marginFor(order.units, order.entryPrice) + commissionFor(order.units, order.entryPrice, order.pair || this.pair, this.executionSettings, this.convertToUsd);
+                    const required = this.marginFor(order.units, order.entryPrice) + commissionFor(order.units, order.pair || this.pair, this.executionSettings, this.convertToUsd);
                     if (required > this.freeMargin(candle.close) + (order.reserveMargin || 0)) {
                         order.status = 'rejected'; order.rejectionReason = 'insufficient-margin-at-fill';
                         this.account.history.push({ id: order.id, pair: order.pair || this.pair, kind: 'order-rejected', reason: order.rejectionReason, submittedAt: order.submitTime, fillTime: candle.time * 1000 });
@@ -231,7 +291,7 @@ export class ExecutionEngine {
             if (item.kind === 'entry' && order) {
                 if (item.type === 'limit' && !forced) { order.status = 'pending'; order.activatedAt = candle.time * 1000; }
                 else {
-                    const requiredMargin = this.marginFor(order.units, raw) + commissionFor(order.units, raw, item.pair || this.pair, this.executionSettings, this.convertToUsd);
+                    const requiredMargin = this.marginFor(order.units, raw) + commissionFor(order.units, item.pair || this.pair, this.executionSettings, this.convertToUsd);
                     order.status = 'market';
                     if (requiredMargin > this.freeMargin(candle.close)) {
                         order.status = 'rejected'; order.rejectionReason = 'insufficient-margin-at-fill';
@@ -255,7 +315,7 @@ export class ExecutionEngine {
         const fillPrice = fill.final_price;
         const position = { id: `position-${order.id}`, side: order.side, units: order.units, entryPrice: fillPrice,
             pair: this.pair, balanceAtEntry: this.account.balance, openedAt: timestamp, replayOpenedAt: candle ? candle.time * 1000 : timestamp,
-            filledCandleIndex: this.candleIndex, takeProfit: order.takeProfit || null, stopLoss: order.stopLoss || null, orderId: order.id, entryFill: fill };
+            filledCandleIndex: this.candleIndex, takeProfit: order.takeProfit || null, stopLoss: order.stopLoss || null, orderId: order.id, entryFill: fill, latency_ms: order.latency_ms || 0 };
         this.account.positions.push(position);
         order.status = 'filled'; order.filledAt = timestamp; order.filledCandleIndex = this.candleIndex;
         if (candle) this.account.markers.push({ time: candle.time, side: order.side, units: order.units, price: fillPrice });
@@ -266,7 +326,7 @@ export class ExecutionEngine {
         const side = position.side === 'buy' ? 'sell' : 'buy';
         const pair = position.pair || this.pair;
         this.account.executionFillCount = (Number(this.account.executionFillCount) || 0) + 1;
-        const fill = executionFill({ rawPrice: price, side, pair, units: position.units, settings: this.executionSettings, getSpread: this.getSpread, candle, convertToUsd: this.convertToUsd, rng: seededRng(this.executionSettings.slippage?.seed, `${this.account.executionFillCount}:${candle?.time || 0}:${side}`) });
+        const fill = executionFill({ rawPrice: price, side, pair, units: position.units, settings: this.executionSettings, getSpread: this.getSpread, isLimit: reason === 'take-profit', candle, convertToUsd: this.convertToUsd, rng: seededRng(this.executionSettings.slippage?.seed, `${this.account.executionFillCount}:${candle?.time || 0}:${side}`) });
         fill.latency_ms = latencyMs; fill.submit_time = submitTime; fill.fill_time = candle ? candle.time * 1000 : timestamp; fill.forced_at_end = forcedAtEnd;
         const exitPrice = fill.final_price;
         const grossPnl = this.pnl(position, exitPrice);
@@ -279,13 +339,17 @@ export class ExecutionEngine {
             entryPrice: position.entryPrice, exitPrice, stopLoss: position.stopLoss, takeProfit: position.takeProfit,
             riskAmount: position.stopLoss ? this.convertToUsd(Math.abs(position.entryPrice - position.stopLoss) * position.units, String(position.pair || this.pair).replace('/', '').slice(3)) : null,
             tradeValue, accountPercent: accountSize ? tradeValue / accountSize * 100 : 0, pnl: realizedPnl, grossPnl, netPnl: realizedPnl,
-            commission: (position.entryFill?.commission || 0) + fill.commission, fill: { ...fill, entry: position.entryFill || null } });
+            commission: (position.entryFill?.commission || 0) + fill.commission,
+            spreadCost: this.convertToUsd(((position.entryFill?.spread_cost || 0) + (fill.spread_cost || 0)) * position.units, String(position.pair || this.pair).replace('/', '').slice(3)),
+            slippageCost: (position.entryFill?.slippage_cost_account || 0) + (fill.slippage_cost_account || 0),
+            executionPreset: this.executionPreset, executionSettings: JSON.parse(JSON.stringify(this.executionSettings)),
+            fill: { ...fill, entry: position.entryFill || null }, snapshot: this.makeSnapshot(position, exitPrice, candle ? candle.time * 1000 : timestamp) });
         this.account.balance += cashPnl;
         this.account.latencyQueue = this.account.latencyQueue.filter(item => item.positionId !== position.id);
         this.account.positions.splice(this.account.positions.indexOf(position), 1);
-        if (candle) this.account.markers.push({ time: candle.time, side: position.side === 'buy' ? 'sell' : 'buy', units: position.units, price, kind: 'close' });
+        if (candle) this.account.markers.push({ time: candle.time, side: position.side === 'buy' ? 'sell' : 'buy', units: position.units, price: exitPrice, kind: 'close' });
         const linked = this.account.orders.find(o => o.id === position.orderId);
         if (linked) { linked.status = 'closed'; linked.closedAt = timestamp; }
-        return { type: reason, position, price: exitPrice, realizedPnl };
+        return { type: reason, position, price: exitPrice, realizedPnl, forcedAtEnd };
     }
 }
