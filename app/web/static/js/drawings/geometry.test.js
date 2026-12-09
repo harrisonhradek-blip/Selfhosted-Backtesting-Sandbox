@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { clipRayToRect, distancePointToSegment, distancePointToRay, normalizeRect,
     hitTestHandle, hitTestRect, hitTestPriority, anchorFromPixel, resolveAnchor, snapToBar,
     snapToOHLC, snapVerticalAnchor, rectangleHandlePositions, resizeRectangle,
-    medianInterval, verticalLabelTime } from './geometry.js';
+    medianInterval, verticalLabelTime, shiftPriceByScale } from './geometry.js';
 
 const rectangle={left:0,top:0,right:10,bottom:10};
 const candles=[{time:100,open:10,high:12,low:8,close:11},
@@ -57,6 +57,28 @@ test('anchor conversion round trips before first and beyond last candle',()=>{
         const anchor=anchorFromPixel(logical,1.25,candles,x=>x,y=>y);
         assert.ok(Math.abs(resolveAnchor(anchor,candles,x=>x,y=>y).x-logical)<1e-9);
     }
+});
+
+test('logarithmic anchor conversion and projected trendline hit testing round trip',()=>{
+    const priceToCoordinate=price=>-Math.log(price)*100;
+    const coordinateToPrice=coordinate=>Math.exp(-coordinate/100);
+    const price=1.25,anchor=anchorFromPixel(1.35,priceToCoordinate(price),candles,x=>x,coordinateToPrice);
+    const projected=resolveAnchor(anchor,candles,x=>x,priceToCoordinate);
+    assert.ok(Math.abs(anchor.price-price)<1e-12);
+    assert.ok(Math.abs(projected.y-priceToCoordinate(price))<1e-12);
+
+    const first={x:0,y:priceToCoordinate(1)},last={x:10,y:priceToCoordinate(16)};
+    const geometricMidpoint={x:5,y:priceToCoordinate(4)};
+    assert.ok(distancePointToSegment(geometricMidpoint,first,last)<1e-9,
+        'the projected segment passes through the geometric-price midpoint');
+    assert.ok(Math.abs(priceToCoordinate(8.5)-geometricMidpoint.y)>50,
+        'linear-price interpolation is not used for a log-projected segment');
+    const drawing={id:'log-trendline'};
+    assert.deepEqual(hitTestPriority(geometricMidpoint,[{drawing,bodyHit:
+        distancePointToSegment(geometricMidpoint,first,last)<=6}]),
+    {drawing,part:'body',cursor:'move'});
+    assert.equal(shiftPriceByScale(2,Math.log(1.5),true),3);
+    assert.equal(shiftPriceByScale(2,1,false),3);
 });
 
 test('bar, OHLC and vertical snapping; median interval extrapolates future labels',()=>{

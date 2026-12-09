@@ -19,6 +19,19 @@
             <button type="button" class="timeframe-button{% if tf == '1m' %} is-active{% endif %}" data-timeframe="{{ tf }}" aria-pressed="{{ 'true' if tf == '1m' else 'false' }}">{{ tf }}</button>
             {% endfor %}
         </nav>
+        <div class="indicators-wrap" hidden>
+            <button id="indicators-toggle" class="topbar-action" type="button" aria-expanded="false" aria-controls="indicators-menu">Indicators</button>
+            <section id="indicators-menu" class="indicators-menu" hidden aria-label="Technical indicators">
+                <h2>Indicators</h2>
+                <div class="indicator-add-row"><label for="indicator-type">Add</label><select id="indicator-type"><option value="sma">SMA</option><option value="ema">EMA</option><option value="bollinger">Bollinger Bands</option><option value="rsi">RSI</option><option value="macd">MACD</option></select><button id="indicator-add" type="button" aria-label="Add indicator" title="Add indicator">+</button></div>
+                <div id="indicator-list" class="indicator-list"></div>
+            </section>
+        </div>
+        <button id="scale-mode-toggle" class="topbar-action" type="button" aria-pressed="false" title="Switch price scale to logarithmic" hidden>Linear</button>
+        <div class="chart-layout-toggle" role="group" aria-label="Chart layout" hidden>
+            <button type="button" data-chart-layout="single" aria-pressed="true">Single</button>
+            <button type="button" data-chart-layout="split" aria-pressed="false">Split</button>
+        </div>
         <h1 class="app-title">Sandbox</h1>
         <a class="journal-link" href="/journal">Journal</a>
         <div class="settings-wrap">

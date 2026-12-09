@@ -141,6 +141,25 @@ try {
     await loadRange(page,'2024-01-01','2024-01-02');
     assert.equal(await page.locator('#drawing-toolbar button:disabled').count(),0);
     assert.equal(await page.getByRole('button',{name:'Magnet',exact:true}).getAttribute('aria-pressed'),'false');
+    await page.locator('[data-chart-layout="split"]').click();
+    await page.locator('#secondary-timeframe').selectOption('1M');
+    assert.equal(await page.locator('.timeframe-button.is-active').getAttribute('data-timeframe'),'1M');
+    await page.locator('#chart-container').click({position:{x:80,y:80}});
+    assert.equal(await page.locator('.timeframe-button.is-active').getAttribute('data-timeframe'),'1m');
+    await page.locator('#secondary-chart-container').click({position:{x:80,y:80}});
+    assert.equal(await page.locator('.timeframe-button.is-active').getAttribute('data-timeframe'),'1M');
+    await page.getByRole('button',{name:'3m',exact:true}).click();
+    assert.equal(await page.locator('#secondary-timeframe').inputValue(),'3m');
+    assert.equal(await page.evaluate(()=>window.getTimeframe()),'1m','changing the secondary pane must not change the primary timeframe');
+    await page.locator('#chart-container').click({position:{x:80,y:80}});
+    assert.equal(await page.locator('.timeframe-button.is-active').getAttribute('data-timeframe'),'1m');
+    await page.getByRole('button',{name:'5m',exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.getTimeframe()),'5m');
+    assert.equal(await page.locator('#secondary-timeframe').inputValue(),'3m','changing the primary pane must preserve the secondary timeframe');
+    await page.locator('#secondary-timeframe').selectOption('5m');
+    await page.locator('#chart-container').click({position:{x:80,y:80}});
+    await page.getByRole('button',{name:'1m',exact:true}).click();
+    await page.locator('[data-chart-layout="single"]').click();
     // Exercise the chart crosshair limit menu through real pointer clicks and
     // verify each side creates a visible draft with its matching confirmation.
     const tradeChart=await page.locator('#chart-container').boundingBox();

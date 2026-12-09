@@ -138,10 +138,13 @@ export class DrawingTools {
         const drag=this.drag,drawing=drag.drawing,scale=this.api.chart.timeScale();
         const dx=point.logical-drag.start.logical;
         const basePrice=this.api.series.coordinateToPrice(drag.start.y),nowPrice=this.api.series.coordinateToPrice(point.y);
+        const logarithmic=this.api.isLogScale?.()&&basePrice>0&&nowPrice>0;
+        const priceDelta=logarithmic?Math.log(nowPrice/basePrice):nowPrice-basePrice;
         for(let i=0;i<drag.original.length;i++) {
             const old=drag.original[i],index=this.api.geometry.nearestCandleIndex(this.api.getCandles(),old.time);
             const logical=index+old.offset+dx;
-            drawing.points[i]=this.api.geometry.anchorFromLogicalPrice(logical,old.price+nowPrice-basePrice,this.api.getCandles());
+            drawing.points[i]=this.api.geometry.anchorFromLogicalPrice(logical,
+                this.api.geometry.shiftPriceByScale(old.price,priceDelta,logarithmic),this.api.getCandles());
         }
         if(drawing.type==='hline')drawing.points[0]={...drag.original[0],price:nowPrice};
         if(drawing.type==='vline')drawing.points[0]=this.api.geometry.snapVerticalAnchor(drawing.points[0],this.api.getCandles(),

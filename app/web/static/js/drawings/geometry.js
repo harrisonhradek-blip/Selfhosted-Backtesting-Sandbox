@@ -3,6 +3,10 @@ export function normalizeRect(a, b) {
         top: Math.max(a.price, b.price), bottom: Math.min(a.price, b.price) };
 }
 
+export function shiftPriceByScale(price, delta, logarithmic = false) {
+    return logarithmic && price > 0 ? price * Math.exp(delta) : price + delta;
+}
+
 export function clipRayToRect(a, b, rect) {
     return clipParametric(a, { x: b.x - a.x, y: b.y - a.y }, rect, 0, Infinity);
 }

@@ -18,6 +18,9 @@ This is a single-user paper-trading tool. It does not connect to a broker, place
 - Configure per-pair execution spread, commission, slippage, and latency in the Execution settings panel, or select a preset from `app/web/static/execution-presets.json`.
 - Track account value, realized and unrealized P&L, and available funds. The paper account starts with $100,000 and can be reset from Settings.
 - Draw, select, move, resize, restyle, hide, delete, undo, and redo rectangles, trendlines, horizontal lines, rays, and vertical lines.
+- Add configurable SMA, EMA, Bollinger Bands, RSI, and MACD indicators. Indicator settings are saved per currency pair and update from revealed replay candles only.
+- Switch between single and synchronized split chart layouts. Each pane has an independent timeframe and viewport; higher-timeframe bars use only candles revealed at the replay cursor.
+- Switch the price axis between linear and logarithmic scales; drawing anchors remain in time/price coordinates across scale changes.
 - Switch between light and dark themes. The account panel can be resized or collapsed.
 
 ## Run the app
@@ -56,7 +59,7 @@ The API accepts `1m`, `3m`, `5m`, `15m`, `30m`, `1h`, `4h`, `1D`, `1W`, and `1M`
 
 ## Chart drawings
 
-Use the toolbar on the chart. Trendlines, rays, and rectangles use two points; horizontal and vertical lines use one. Select a drawing to move or edit it, and drag its handles to resize it. Double-click a drawing tool to keep it active for repeated drawings. The magnet control snaps anchors to nearby candle prices. Drawing properties include color, line width, and line style; rectangles also have fill opacity.
+Use the toolbar on Pane A. Trendlines, rays, and rectangles use two points; horizontal and vertical lines use one. Select a drawing to move or edit it, and drag its handles to resize it. Double-click a drawing tool to keep it active for repeated drawings. The magnet control snaps anchors to nearby candle prices. Drawing properties include color, line width, and line style; rectangles also have fill opacity. Drawings use time/price coordinates and re-project when switching between linear and logarithmic scales.
 
 | Shortcut | Action |
 | --- | --- |
@@ -65,7 +68,7 @@ Use the toolbar on the chart. Trendlines, rays, and rectangles use two points; h
 | Delete / Backspace | Delete selected drawing |
 | Ctrl/Cmd+Z / Ctrl/Cmd+Shift+Z / Ctrl/Cmd+Y | Undo / redo drawings |
 
-Drawings are saved in browser local storage separately for each pair and selected date range. The app supports a linear price scale; drawing placement on a logarithmic scale is unsupported. Drawings are limited to 500 per dataset.
+Drawings are saved in browser local storage separately for each pair and selected date range. In split view, drawings are scoped to Pane A. Drawings are limited to 500 per dataset.
 
 ## Data storage and account behavior
 
@@ -91,7 +94,7 @@ The JSON response contains `symbol`, `start`, `end`, `count`, and a `candles` ar
 
 ## Development checks
 
-The dependency-free JavaScript execution and drawing unit tests require Node.js:
+The dependency-free JavaScript execution, drawing, indicator, and replay aggregation tests require Node.js:
 
 ```sh
 npm run test:execution
