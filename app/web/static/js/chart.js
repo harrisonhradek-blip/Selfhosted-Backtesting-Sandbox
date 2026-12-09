@@ -118,27 +118,73 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
     const appearanceKey = 'eurusd-appearance-v1';
     const palettes = {
         light: { sidebarBg:'#ffffff', sidebarText:'#172033', buy:'#2563eb', sell:'#dc2626', accountBg:'#ffffff', accountText:'#172033', chartBg:'#ffffff', grid:'#dfe3e8', cursor:'#64748b', candleUp:'#4c76ff', candleDown:'#000000' },
-        dark: { sidebarBg:'#272a2e', sidebarText:'#e5e7eb', buy:'#3b82f6', sell:'#ef4444', accountBg:'#272a2e', accountText:'#e5e7eb', chartBg:'#202326', grid:'#41464c', cursor:'#94a3b8', candleUp:'#089981', candleDown:'#eeeeee' }
+        dark: { sidebarBg:'#272a2e', sidebarText:'#e5e7eb', buy:'#3b82f6', sell:'#ef4444', accountBg:'#272a2e', accountText:'#e5e7eb', chartBg:'#202326', grid:'#41464c', cursor:'#94a3b8', candleUp:'#089981', candleDown:'#eeeeee' },
+        darkPlus: { sidebarBg:'#090909', sidebarText:'#f5f5f5', buy:'#ff3b30', sell:'#dc2626', accountBg:'#080808', accountText:'#f5f5f5', chartBg:'#050505', grid:'#242424', cursor:'#a3a3a3', candleUp:'#00c853', candleDown:'#ff3b30' },
+        midnight: { sidebarBg:'#0b1220', sidebarText:'#dbeafe', buy:'#38bdf8', sell:'#fb7185', accountBg:'#0f172a', accountText:'#dbeafe', chartBg:'#020617', grid:'#1e293b', cursor:'#94a3b8', candleUp:'#22d3ee', candleDown:'#fb7185' },
+        ocean: { sidebarBg:'#102a30', sidebarText:'#d7f3f5', buy:'#14b8a6', sell:'#fb7185', accountBg:'#14343b', accountText:'#d7f3f5', chartBg:'#07191d', grid:'#25464b', cursor:'#94d5d8', candleUp:'#2dd4bf', candleDown:'#fb7185' },
+        forest: { sidebarBg:'#17251d', sidebarText:'#ecfdf5', buy:'#34d399', sell:'#fb923c', accountBg:'#1b2d22', accountText:'#ecfdf5', chartBg:'#0b1710', grid:'#2b4636', cursor:'#a7c8b3', candleUp:'#22c55e', candleDown:'#fb923c' },
+        sunset: { sidebarBg:'#2a1b24', sidebarText:'#fff1f2', buy:'#fb7185', sell:'#a78bfa', accountBg:'#33202a', accountText:'#fff1f2', chartBg:'#1b1217', grid:'#4b303d', cursor:'#d7aebd', candleUp:'#f472b6', candleDown:'#fb923c' },
+        paper: { sidebarBg:'#fbf7ed', sidebarText:'#3f3427', buy:'#1d4ed8', sell:'#b91c1c', accountBg:'#fffdf7', accountText:'#3f3427', chartBg:'#fffdf7', grid:'#ded6c5', cursor:'#78716c', candleUp:'#15803d', candleDown:'#991b1b' }
     };
-    function readAppearance() { try { const saved=JSON.parse(localStorage.getItem(appearanceKey)); return saved && saved.colors ? saved : {mode:localStorage.getItem('eurusd-dark-mode-v1')==='true'?'dark':'light',colors:{...palettes[localStorage.getItem('eurusd-dark-mode-v1')==='true'?'dark':'light']}}; } catch (_) { return {mode:'light',colors:{...palettes.light}}; } }
+    const darkPaletteNames = new Set(['dark','darkPlus','midnight','ocean','forest','sunset']);
+    function readAppearance() { try { const saved=JSON.parse(localStorage.getItem(appearanceKey)); if(saved && saved.colors){ if(!saved.mode) saved.mode=darkPaletteNames.has(saved.mode)?saved.mode:'light'; return saved; } } catch (_) {} const legacyDark=localStorage.getItem('eurusd-dark-mode-v1')==='true'; return {mode:legacyDark?'dark':'light',colors:{...palettes[legacyDark?'dark':'light']}}; }
     let savedAppearance = readAppearance(), draftAppearance = JSON.parse(JSON.stringify(savedAppearance));
     let appearanceChartReady = false, activeAppearance = savedAppearance;
     function applyAppearance(appearance) {
         activeAppearance=appearance;
-        const colors=appearance.colors, dark=appearance.mode==='dark';
+        const colors=appearance.colors;
+        const hex=String(colors.chartBg||'#ffffff').replace('#','');
+        const rgb=hex.length===6?[parseInt(hex.slice(0,2),16),parseInt(hex.slice(2,4),16),parseInt(hex.slice(4,6),16)]:[255,255,255];
+        const dark=darkPaletteNames.has(appearance.mode)||(appearance.mode==='custom'&&((rgb[0]*299+rgb[1]*587+rgb[2]*114)/1000<128));
         document.body.classList.toggle('dark-mode', dark);
+        document.body.classList.remove('theme-dark','theme-dark-plus','theme-midnight','theme-ocean','theme-forest','theme-sunset','theme-paper');
+        if (appearance.mode !== 'light' && appearance.mode !== 'dark') document.body.classList.add('theme-'+appearance.mode);
+        if (appearance.mode === 'dark') document.body.classList.add('theme-dark');
         Object.entries(colors).forEach(([key,value])=>document.body.style.setProperty('--appearance-'+key.replace(/[A-Z]/g,m=>'-'+m.toLowerCase()),value));
+        const ui = dark ? {
+            topbarBg: colors.sidebarBg,
+            pageBg: colors.chartBg,
+            controlBg: colors.grid,
+            controlHover: colors.grid,
+            controlText: colors.sidebarText,
+            mutedText: colors.cursor,
+            border: colors.grid,
+            inputBg: colors.chartBg,
+            activeBg: colors.buy,
+            positive: colors.candleUp,
+            negative: colors.candleDown
+        } : {
+            topbarBg: '#ffffff',
+            pageBg: '#f6f8fb',
+            controlBg: '#f3f5f8',
+            controlHover: '#e7ebf1',
+            controlText: '#344054',
+            mutedText: '#64748b',
+            border: '#dce2e9',
+            inputBg: '#ffffff',
+            activeBg: colors.buy,
+            positive: colors.candleUp,
+            negative: colors.candleDown
+        };
+        Object.entries(ui).forEach(([key,value])=>document.body.style.setProperty('--appearance-'+key.replace(/[A-Z]/g,m=>'-'+m.toLowerCase()),value));
         if (appearanceChartReady) { applyChartTheme(); applyCandleTheme(); overlaySig=''; positionOverlaySig=''; renderMarkers(); syncOverlays(); }
     }
-    function syncAppearanceInputs() { appearanceInputs.forEach(input=>{ input.value=draftAppearance.colors[input.dataset.color] || '#000000'; }); }
+    function syncAppearanceInputs() {
+        appearanceInputs.forEach(input=>{ input.value=draftAppearance.colors[input.dataset.color] || '#000000'; });
+        appearanceMenu.querySelectorAll('[data-palette]').forEach(button=>{
+            const selected=button.dataset.palette===draftAppearance.mode;
+            button.classList.toggle('is-selected',selected);
+            button.setAttribute('aria-pressed',String(selected));
+        });
+    }
     function openAppearance() { draftAppearance=JSON.parse(JSON.stringify(savedAppearance)); syncAppearanceInputs(); appearanceMenu.hidden=false; document.body.classList.add('appearance-overlay-active'); requestAnimationFrame(()=>appearanceMenu.classList.add('is-open')); }
     appearanceOpen.addEventListener('click',openAppearance);
     function closeAppearance() { appearanceMenu.classList.remove('is-open'); document.body.classList.remove('appearance-overlay-active'); setTimeout(()=>appearanceMenu.hidden=true,200); }
     appearanceBack.addEventListener('click',closeAppearance);
     appearanceInputs.forEach(input=>input.addEventListener('input',()=>{ draftAppearance.colors[input.dataset.color]=input.value; applyAppearance(draftAppearance); }));
-    appearanceMenu.querySelectorAll('[data-palette]').forEach(button=>button.addEventListener('click',()=>{ draftAppearance={mode:button.dataset.palette,colors:{...palettes[button.dataset.palette]}}; syncAppearanceInputs(); applyAppearance(draftAppearance); }));
+    appearanceMenu.querySelectorAll('[data-palette]').forEach(button=>button.addEventListener('click',()=>{ const mode=button.dataset.palette; draftAppearance={mode,colors:{...palettes[mode]}}; syncAppearanceInputs(); applyAppearance(draftAppearance); }));
     appearanceCancel.addEventListener('click',()=>{ applyAppearance(savedAppearance); closeAppearance(); });
-    appearanceSave.addEventListener('click',()=>{ savedAppearance=JSON.parse(JSON.stringify(draftAppearance)); try{localStorage.setItem(appearanceKey,JSON.stringify(savedAppearance));localStorage.setItem('eurusd-dark-mode-v1',String(savedAppearance.mode==='dark'));}catch(_){} applyAppearance(savedAppearance); closeAppearance(); });
+    appearanceSave.addEventListener('click',()=>{ savedAppearance=JSON.parse(JSON.stringify(draftAppearance)); try{localStorage.setItem(appearanceKey,JSON.stringify(savedAppearance));localStorage.setItem('eurusd-dark-mode-v1',String(darkPaletteNames.has(savedAppearance.mode)));}catch(_){} applyAppearance(savedAppearance); closeAppearance(); });
     document.addEventListener('keydown',event=>{ if(event.key==='Escape'&&!appearanceMenu.hidden){ applyAppearance(savedAppearance); closeAppearance(); } });
     syncAppearanceInputs(); applyAppearance(savedAppearance);
     const snapshotsKey = 'eurusd-trade-snapshots-v1';
@@ -840,7 +886,6 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
                 it.clear.style.top = handle.style.top;
                 it.clear.style.left = (parseFloat(handle.style.left) + handle.offsetWidth + 4) + 'px';
                 it.clear.style.display = it.order[it.field] ? '' : 'none';
-                it.pnlLabel.textContent = it.order[it.field] ? signedMoney(projectedPnl(it.order, it.order[it.field])) : '';
                 if (it.zone && it.order[it.field] && riskY !== null) {
                     it.zone.style.display = '';
                     it.zone.style.top = Math.min(entryY, riskY) + 'px';
@@ -862,7 +907,7 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
             }
         });
         const priceNow = latestPrice();
-        positionOverlayItems.forEach(function (it) {
+               positionOverlayItems.forEach(function (it) {
             const p = it.position, y = candlesticks.priceToCoordinate(p.entryPrice);
             const show = y !== null && y >= 0 && y <= h;
             it.level.style.display = show ? '' : 'none';
@@ -936,7 +981,7 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
                 handle.style.top = y + 'px';
                 if (line) line.applyOptions({ price: normalized });
                 if (zone) { const entryY = candlesticks.priceToCoordinate(order.entryPrice); if (entryY !== null) { zone.style.top = Math.min(entryY, y) + 'px'; zone.style.height = Math.max(1, Math.abs(entryY - y)) + 'px'; } }
-                pnlLabel.textContent = signedMoney(projectedPnl(order, normalized));
+                pnlLabel.textContent = order[field] ? signedMoney(projectedPnl(order, normalized)) : '';
             }
             function finish(e) {
                 if (e.pointerId !== event.pointerId) return;
@@ -1024,10 +1069,14 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
             }
             function finish(e) {
                 if (e.pointerId !== event.pointerId) return;
-                handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', finish); handle.removeEventListener('pointercancel', finish);
+                handle.removeEventListener('pointermove', move);
+                handle.removeEventListener('pointerup', finish);
+                handle.removeEventListener('pointercancel', finish);
                 renderAccount();
             }
-            handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', finish); handle.addEventListener('pointercancel', finish); event.preventDefault();
+            handle.addEventListener('pointermove', move);
+            handle.addEventListener('pointerup', finish);
+            handle.addEventListener('pointercancel', finish); event.preventDefault();
         });
     }
     function confirmLimit(order) {
@@ -1065,7 +1114,7 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
         else if (result.type === 'canceled') orderStatus.textContent = 'Close canceled because its latency expires beyond the replay data.';
         else {
             orderStatus.textContent = message || ((position.side === 'buy' ? 'Long' : 'Short') + ' closed at ' + result.price.toFixed(6) + '.');
-            if (result.forcedAtEnd) orderStatus.textContent += ' Warning: forced at the last close because the replay data ended.';
+            if (result.forcedAtEnd) orderStatus.textContent += ' Warning: forced at last close because the replay data ended.';
             showToast('Position closed', position, result.price, result.realizedPnl);
         }
         renderAccount(); renderMarkers();

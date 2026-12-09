@@ -27,13 +27,27 @@
         </div>
             <section id="appearance-menu" class="appearance-menu" hidden aria-label="Appearance settings">
                 <div class="appearance-heading"><button id="appearance-back" type="button" aria-label="Back to settings">‹</button><h2>Appearance</h2></div>
-                <div class="appearance-presets" role="group" aria-label="Color presets"><button type="button" data-palette="light">Light default</button><button type="button" data-palette="dark">Dark default</button></div>
+                <div class="appearance-presets" role="group" aria-label="Color presets">
+                    <button type="button" data-palette="light" aria-pressed="false">Light</button>
+                    <button type="button" data-palette="dark" aria-pressed="false">Dark</button>
+                    <button type="button" data-palette="darkPlus" aria-pressed="false">Dark mode+</button>
+                    <button type="button" data-palette="midnight" aria-pressed="false">Midnight</button>
+                    <button type="button" data-palette="ocean" aria-pressed="false">Ocean</button>
+                    <button type="button" data-palette="forest" aria-pressed="false">Forest</button>
+                    <button type="button" data-palette="sunset" aria-pressed="false">Sunset</button>
+                    <button type="button" data-palette="paper" aria-pressed="false">Warm paper</button>
+                </div>
+                <div class="appearance-custom-heading"><span>Custom colors</span><span>Fine-tune your theme</span></div>
                 <div class="appearance-colors">
-                    <label>Sidebar colors<input type="color" data-color="sidebarBg"><input type="color" data-color="sidebarText" aria-label="Sidebar text color"></label>
-                    <label>Buy order color<input type="color" data-color="buy"></label><label>Sell order color<input type="color" data-color="sell"></label>
-                    <label>Account bar colors<input type="color" data-color="accountBg"><input type="color" data-color="accountText" aria-label="Account text color"></label>
-                    <label>Chart background<input type="color" data-color="chartBg"></label><label>Chart lines<input type="color" data-color="grid"></label><label>Cursor<input type="color" data-color="cursor"></label>
-                    <label>Up candles<input type="color" data-color="candleUp"></label><label>Down candles<input type="color" data-color="candleDown"></label>
+                    <div class="color-control color-control-pair"><span>Sidebar</span><div><label><span>Background</span><input type="color" data-color="sidebarBg"></label><label><span>Text</span><input type="color" data-color="sidebarText" aria-label="Sidebar text color"></label></div></div>
+                    <div class="color-control"><label><span>Buy order</span><input type="color" data-color="buy"></label></div>
+                    <div class="color-control"><label><span>Sell order</span><input type="color" data-color="sell"></label></div>
+                    <div class="color-control color-control-pair"><span>Account bar</span><div><label><span>Background</span><input type="color" data-color="accountBg"></label><label><span>Text</span><input type="color" data-color="accountText" aria-label="Account text color"></label></div></div>
+                    <div class="color-control"><label><span>Chart background</span><input type="color" data-color="chartBg"></label></div>
+                    <div class="color-control"><label><span>Chart lines</span><input type="color" data-color="grid"></label></div>
+                    <div class="color-control"><label><span>Cursor</span><input type="color" data-color="cursor"></label></div>
+                    <div class="color-control"><label><span>Up candles</span><input type="color" data-color="candleUp"></label></div>
+                    <div class="color-control"><label><span>Down candles</span><input type="color" data-color="candleDown"></label></div>
                 </div>
                 <div class="appearance-actions"><button id="appearance-cancel" type="button">Cancel</button><button id="appearance-save" type="button">Save</button></div>
             </section>

@@ -11,11 +11,42 @@
     const countEl = document.getElementById('trade-count');
     const drawdownEl = document.getElementById('drawdown-label');
     const themeKey = 'eurusd-dark-mode-v1';
+    const appearanceKey = 'eurusd-appearance-v1';
     const snapshotsKey = 'eurusd-trade-snapshots-v1';
     const themeToggle = document.getElementById('journal-dark-mode-toggle');
     const snapshotsToggle = document.getElementById('journal-trade-snapshots-toggle');
     const settingsButton = document.getElementById('journal-settings-button');
     const settingsMenu = document.getElementById('journal-settings-menu');
+
+    function applySavedAppearance() {
+        let appearance = null;
+        try { appearance = JSON.parse(localStorage.getItem(appearanceKey)); } catch (_) {}
+        if (!appearance || !appearance.colors) {
+            const dark = localStorage.getItem(themeKey) === 'true';
+            appearance = {mode: dark ? 'dark' : 'light', colors: dark
+                ? {sidebarBg:'#272a2e',sidebarText:'#e5e7eb',buy:'#3b82f6',sell:'#ef4444',accountBg:'#272a2e',accountText:'#e5e7eb',chartBg:'#202326',grid:'#41464c',cursor:'#94a3b8',candleUp:'#089981',candleDown:'#eeeeee'}
+                : {sidebarBg:'#ffffff',sidebarText:'#172033',buy:'#2563eb',sell:'#dc2626',accountBg:'#ffffff',accountText:'#172033',chartBg:'#ffffff',grid:'#dfe3e8',cursor:'#64748b',candleUp:'#4c76ff',candleDown:'#000000'}};
+        }
+        const colors = appearance.colors;
+        const darkModes = new Set(['dark','darkPlus','midnight','ocean','forest','sunset']);
+        const dark = darkModes.has(appearance.mode);
+        document.body.classList.toggle('dark-mode', dark);
+        ['theme-dark','theme-dark-plus','theme-midnight','theme-ocean','theme-forest','theme-sunset','theme-paper'].forEach(name => document.body.classList.remove(name));
+        if (appearance.mode !== 'light' && appearance.mode !== 'dark') document.body.classList.add('theme-'+appearance.mode);
+        if (appearance.mode === 'dark') document.body.classList.add('theme-dark');
+        Object.entries(colors).forEach(([key,value]) => document.body.style.setProperty('--appearance-'+key.replace(/[A-Z]/g,m=>'-'+m.toLowerCase()),value));
+        const ui = dark ? {
+            topbarBg:colors.sidebarBg,pageBg:colors.chartBg,controlBg:colors.grid,controlHover:colors.grid,
+            controlText:colors.sidebarText,mutedText:colors.cursor,border:colors.grid,inputBg:colors.chartBg,
+            activeBg:colors.buy,positive:colors.candleUp,negative:colors.candleDown
+        } : {
+            topbarBg:'#ffffff',pageBg:'#f6f8fb',controlBg:'#f3f5f8',controlHover:'#e7ebf1',
+            controlText:'#344054',mutedText:'#64748b',border:'#dce2e9',inputBg:'#ffffff',
+            activeBg:colors.buy,positive:colors.candleUp,negative:colors.candleDown
+        };
+        Object.entries(ui).forEach(([key,value]) => document.body.style.setProperty('--appearance-'+key.replace(/[A-Z]/g,m=>'-'+m.toLowerCase()),value));
+        if (themeToggle) themeToggle.checked = dark;
+    }
 
     try { themeToggle.checked = localStorage.getItem(themeKey) === 'true'; } catch (_) {}
     document.body.classList.toggle('dark-mode', themeToggle.checked);
@@ -36,8 +67,13 @@
         });
     }
     themeToggle.addEventListener('change', () => {
-        document.body.classList.toggle('dark-mode', themeToggle.checked);
-        try { localStorage.setItem(themeKey, String(themeToggle.checked)); } catch (_) {}
+        const lightPalette = {sidebarBg:'#ffffff',sidebarText:'#172033',buy:'#2563eb',sell:'#dc2626',accountBg:'#ffffff',accountText:'#172033',chartBg:'#ffffff',grid:'#dfe3e8',cursor:'#64748b',candleUp:'#4c76ff',candleDown:'#000000'};
+        const darkPalette = {sidebarBg:'#272a2e',sidebarText:'#e5e7eb',buy:'#3b82f6',sell:'#ef4444',accountBg:'#272a2e',accountText:'#e5e7eb',chartBg:'#202326',grid:'#41464c',cursor:'#94a3b8',candleUp:'#089981',candleDown:'#eeeeee'};
+        try {
+            localStorage.setItem(themeKey, String(themeToggle.checked));
+            localStorage.setItem(appearanceKey, JSON.stringify({mode:themeToggle.checked?'dark':'light',colors:themeToggle.checked?darkPalette:lightPalette}));
+        } catch (_) {}
+        applySavedAppearance();
     });
     let settingsCloseTimer;
     function setSettingsOpen(open) {

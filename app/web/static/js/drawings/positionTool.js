@@ -1,8 +1,12 @@
 // Lightweight Charts 4.2.3 ISeriesPrimitive implementation for risk/reward positions.
 export class PositionDrawing {
-    constructor(api, model, changed) { this.api=api; this.model=model; this.changed=changed; this.request=()=>{}; this.selected=false; }
+    constructor(api, model, changed) { this.api=api; this.model=model; this.changed=changed; this.request=()=>{}; this.selected=false; this.hoveredId=null; this.hoverStartedAt=0; this.animationFrame=null; }
     attached({chart,series,requestUpdate}) { this.chart=chart; this.series=series; this.request=requestUpdate; }
     detached() { this.chart=null; this.series=null; }
+    setHovered(id) {
+        if(this.hoveredId===id)return;
+        this.hoveredId=id;this.hoverStartedAt=id?performance.now():0;this.request();
+    }
     paneViews() { return [{zOrder:()=> 'top', renderer:()=>({draw:target=>target.useBitmapCoordinateSpace(({context,horizontalPixelRatio,verticalPixelRatio})=>{
         context.save(); context.scale(horizontalPixelRatio,verticalPixelRatio); this.draw(context); context.restore();
     })})}]; }
@@ -23,12 +27,18 @@ export class PositionDrawing {
             c.fillStyle='rgba(242,54,69,.20)';c.fillRect(p.x0,Math.min(p.ye,p.ys),p.x1-p.x0,Math.abs(p.ys-p.ye));
             this.drawPricePath(c,d,p,candles);
             c.strokeStyle='#d1d4dc';c.lineWidth=1;c.beginPath();c.moveTo(p.x0,p.ye);c.lineTo(p.x1,p.ye);c.stroke();
-            c.font='12px Arial';c.fillStyle='#d1d4dc'; c.fillText(`Entry ${d.entryPrice.toFixed(5)}  ${units} units`,p.x0+5,p.ye-5);
-            c.fillStyle='#089981';c.fillText(`TP ${d.tpPrice.toFixed(5)}  +${(reward/this.api.pipSize()).toFixed(1)} pips · ${this.api.money(reward*units*this.api.quoteUsd())} (${(reward/d.entryPrice*100).toFixed(2)}%)`,p.x0+5,Math.min(p.ye,p.yt)+15);
-            c.fillStyle='#f23645';c.fillText(`SL ${d.slPrice.toFixed(5)}  −${(risk/this.api.pipSize()).toFixed(1)} pips · ${this.api.money(risk*units*this.api.quoteUsd())} (${(risk/d.entryPrice*100).toFixed(2)}%)`,p.x0+5,Math.min(p.ye,p.ys)+15);
-            if(outcome){c.fillStyle='#64748b';c.fillText(outcome,p.x1-48,Math.min(p.ys,p.yt)-6);}
-            c.fillText(`R:R ${risk?(reward/risk).toFixed(2):'—'}`,p.x0+5,p.ys>p.ye?Math.min(p.ys,p.ye)-5:Math.max(p.ys,p.ye)+14);
-            if(this.model.selectedId===d.id){c.fillStyle='#fff';for(const [x,y] of [[p.x1,p.yt],[p.x1,p.ys],[p.x1,(p.yt+p.ys)/2]])c.fillRect(x-4,y-4,8,8);}
+            if(this.hoveredId===d.id) {
+                const progress=Math.min(1,(performance.now()-this.hoverStartedAt)/180), eased=1-Math.pow(1-progress,3);
+                c.save();c.globalAlpha=eased;c.translate(-12*(1-eased),0);
+                c.font='12px Arial';c.fillStyle='#d1d4dc'; c.fillText(`Entry ${d.entryPrice.toFixed(5)}  ${units} units`,p.x0+5,p.ye-5);
+                c.fillStyle='#34d399';c.fillText(`TP ${d.tpPrice.toFixed(5)}  +${(reward/this.api.pipSize()).toFixed(1)} pips · ${this.api.money(reward*units*this.api.quoteUsd())} (${(reward/d.entryPrice*100).toFixed(2)}%)`,p.x0+5,Math.min(p.ye,p.yt)+15);
+                c.fillStyle='#fb7185';c.fillText(`SL ${d.slPrice.toFixed(5)}  −${(risk/this.api.pipSize()).toFixed(1)} pips · ${this.api.money(risk*units*this.api.quoteUsd())} (${(risk/d.entryPrice*100).toFixed(2)}%)`,p.x0+5,Math.min(p.ye,p.ys)+15);
+                if(outcome){c.fillStyle='#94a3b8';c.fillText(outcome,p.x1-48,Math.min(p.ys,p.yt)-6);}
+                c.fillText(`R:R ${risk?(reward/risk).toFixed(2):'—'}`,p.x0+5,p.ys>p.ye?Math.min(p.ys,p.ye)-5:Math.max(p.ys,p.ye)+14);
+                c.restore();
+                if(progress<1&&!this.animationFrame)this.animationFrame=requestAnimationFrame(()=>{this.animationFrame=null;this.request();});
+            }
+            if(this.model.selectedId===d.id||this.hoveredId===d.id){c.fillStyle='#fff';c.strokeStyle='#2563eb';c.lineWidth=1.5;for(const [x,y] of [[p.x1,p.yt],[p.x1,p.ys],[p.x1,p.ye]]){c.fillRect(x-4,y-4,8,8);c.strokeRect(x-4,y-4,8,8);}}
             c.restore();
         }
     }
@@ -77,7 +87,7 @@ export class PositionDrawing {
     hit(x,y) { for(const d of [...this.model.items].reverse()){const p=this.coordinates(d);if(![p.x0,p.x1,p.ye,p.ys,p.yt].every(Number.isFinite))continue;
         if(Math.abs(x-p.x1)<9&&Math.abs(y-p.yt)<9)return {d,key:'tp',p};
         if(Math.abs(x-p.x1)<9&&Math.abs(y-p.ys)<9)return {d,key:'sl',p};
-        if(Math.abs(x-p.x1)<9&&Math.abs(y-(p.yt+p.ys)/2)<9)return {d,key:'width',p};
+        if(Math.abs(x-p.x1)<9&&Math.abs(y-p.ye)<9)return {d,key:'width',p};
         if(x>=p.x0&&x<=p.x1&&Math.abs(y-p.ye)<8)return {d,key:'entry',p};
         if(x>=p.x0&&x<=p.x1&&y>=Math.min(p.ys,p.yt)&&y<=Math.max(p.ys,p.yt))return {d,key:'body',p};}return null; }
     persist() { try{localStorage.setItem('position-drawings-v1:'+this.api.symbol,JSON.stringify(this.model.items));}catch(_){} }
