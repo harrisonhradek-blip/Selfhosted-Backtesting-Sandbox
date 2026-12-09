@@ -35,7 +35,7 @@
         <div id="chart-pane-main" class="chart-pane-main">
             <div id="chart-container" aria-label="EUR/USD candlestick chart"></div>
             <div id="indicator-pane-host" class="indicator-pane-host" aria-label="Indicator panes" hidden></div>
-            <div class="chart-pair-title" aria-live="polite"><span class="pair-flags" id="chart-pair-flags" aria-hidden="true"></span><span id="chart-pair-name">Euro / U.S. Dollar</span><span class="primary-scope-label">Pane A: Drawings</span></div>
+            <div class="chart-pair-title" aria-live="polite"><span class="pair-flags" id="chart-pair-flags" aria-hidden="true"></span><span id="chart-pair-name">Euro / U.S. Dollar</span><span class="primary-scope-label">Pane 1: Drawings</span></div>
             <div id="drawing-toolbar" class="drawing-toolbar" aria-label="Drawing tools"></div>
             <div id="drawing-properties" class="drawing-properties" hidden></div>
             <div id="drawing-clear-confirm" class="drawing-clear-confirm" hidden><span>Clear all drawings?</span><button type="button" data-action="confirm">Clear</button><button type="button" data-action="cancel">Cancel</button></div>
@@ -63,11 +63,12 @@
             <label class="speed-control" for="playback-speed"><span>ms</span><input id="playback-speed" type="number" min="50" step="50" value="500" aria-label="Playback speed in milliseconds"></label>
             </div>
         </div>
-        <div id="chart-splitter" class="chart-splitter" role="separator" aria-label="Resize chart panes" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="75" aria-valuenow="60" tabindex="0" hidden></div>
-        <section id="chart-pane-secondary" class="chart-pane-secondary" aria-label="Secondary timeframe chart" hidden>
-            <div class="secondary-chart-header"><span>Pane B</span><label for="secondary-timeframe">Timeframe</label><select id="secondary-timeframe" aria-label="Secondary chart timeframe">{% for tf in ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1D', '1W', '1M'] %}<option value="{{ tf }}"{% if tf == '5m' %} selected{% endif %}>{{ tf }}</option>{% endfor %}</select></div>
-            <div id="secondary-chart-container" aria-label="Secondary candlestick chart"></div>
+        {% for pane in [('B', 'secondary-timeframe', 'secondary-chart-container', '2'), ('C', 'tertiary-timeframe', 'tertiary-chart-container', '3'), ('D', 'quaternary-timeframe', 'quaternary-chart-container', '4')] %}
+        <section id="chart-pane-{{ pane[0]|lower }}" class="chart-pane-secondary" aria-label="Pane {{ pane[3] }} chart" hidden>
+            <div class="secondary-chart-header"><span>Pane {{ pane[3] }}</span><label for="{{ pane[1] }}">Timeframe</label><select id="{{ pane[1] }}" class="panel-timeframe" aria-label="Pane {{ pane[3] }} timeframe">{% for tf in ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1D', '1W', '1M'] %}<option value="{{ tf }}"{% if tf == '5m' %} selected{% endif %}>{{ tf }}</option>{% endfor %}</select></div>
+            <div id="{{ pane[2] }}" class="panel-chart-container" aria-label="Pane {{ pane[0] }} candlestick chart"></div>
         </section>
+        {% endfor %}
     </div>
 </div>
 <section class="trading-panel" aria-label="Account and market order">

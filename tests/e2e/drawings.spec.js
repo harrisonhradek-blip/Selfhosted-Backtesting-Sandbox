@@ -141,7 +141,9 @@ try {
     await loadRange(page,'2024-01-01','2024-01-02');
     assert.equal(await page.locator('#drawing-toolbar button:disabled').count(),0);
     assert.equal(await page.getByRole('button',{name:'Magnet',exact:true}).getAttribute('aria-pressed'),'false');
-    await page.locator('[data-chart-layout="split"]').click();
+    await page.locator('#add-chart-panel').click();
+    assert.equal(await page.locator('.chart-pane-secondary:visible').count(),1);
+    assert.equal(await page.locator('.timeframe-button.is-active').getAttribute('data-timeframe'),await page.locator('#secondary-timeframe').inputValue());
     await page.locator('#secondary-timeframe').selectOption('1M');
     assert.equal(await page.locator('.timeframe-button.is-active').getAttribute('data-timeframe'),'1M');
     await page.locator('#chart-container').click({position:{x:80,y:80}});
@@ -159,7 +161,28 @@ try {
     await page.locator('#secondary-timeframe').selectOption('5m');
     await page.locator('#chart-container').click({position:{x:80,y:80}});
     await page.getByRole('button',{name:'1m',exact:true}).click();
-    await page.locator('[data-chart-layout="single"]').click();
+    await page.locator('#add-chart-panel').click();
+    await page.locator('#add-chart-panel').click();
+    assert.equal(await page.locator('.chart-pane-secondary:visible').count(),3);
+    assert.equal(await page.locator('#add-chart-panel').isDisabled(),true,'panel count must stop at four');
+    const paneCenters=await page.locator('.chart-stage > .chart-pane-secondary:visible').evaluateAll(elements=>elements.map(element=>{
+        const box=element.getBoundingClientRect();return {x:box.x+box.width/2,y:box.y+box.height/2};
+    }));
+    const primaryCenter=await page.locator('#chart-pane-main').evaluate(element=>{const box=element.getBoundingClientRect();return {x:box.x+box.width/2,y:box.y+box.height/2};});
+    assert.ok(paneCenters[0].x>primaryCenter.x&&Math.abs(paneCenters[0].y-primaryCenter.y)<2,'Pane B should be top right');
+    assert.ok(Math.abs(paneCenters[1].x-primaryCenter.x)<2&&paneCenters[1].y>primaryCenter.y,'Pane C should be bottom left');
+    assert.ok(paneCenters[2].x>primaryCenter.x&&paneCenters[2].y>primaryCenter.y,'Pane D should be bottom right');
+    await page.locator('#quaternary-chart-container').click({position:{x:80,y:80}});
+    assert.equal(await page.locator('.timeframe-button.is-active').getAttribute('data-timeframe'),'5m');
+    await page.getByRole('button',{name:'15m',exact:true}).click();
+    assert.equal(await page.locator('#quaternary-timeframe').inputValue(),'15m');
+    assert.equal(await page.locator('#secondary-timeframe').inputValue(),'5m');
+    await page.locator('#remove-chart-panel').click();
+    assert.equal(await page.locator('.chart-pane-secondary:visible').count(),2);
+    await page.locator('#remove-chart-panel').click();
+    await page.locator('#remove-chart-panel').click();
+    assert.equal(await page.locator('.chart-pane-secondary:visible').count(),0);
+    assert.equal(await page.locator('#remove-chart-panel').isDisabled(),true,'one primary panel must always remain');
     // Exercise the chart crosshair limit menu through real pointer clicks and
     // verify each side creates a visible draft with its matching confirmation.
     const tradeChart=await page.locator('#chart-container').boundingBox();

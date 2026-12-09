@@ -41,12 +41,11 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
     const accountTabs = Array.from(document.querySelectorAll('.account-tab'));
     const limitAdd = document.getElementById('limit-add');
     const limitMenu = document.getElementById('limit-menu');
-    const chartStage = document.getElementById('chart-pane-main');
-    const secondaryPane = document.getElementById('chart-pane-secondary');
-    const secondaryChartContainer = document.getElementById('secondary-chart-container');
-    const secondaryTimeframeInput = document.getElementById('secondary-timeframe');
-    const chartSplitter = document.getElementById('chart-splitter');
-    const chartLayoutButtons = Array.from(document.querySelectorAll('[data-chart-layout]'));
+    const chartStage = document.querySelector('.chart-stage');
+    const primaryPane = document.getElementById('chart-pane-main');
+    const secondaryPanes = Array.from(document.querySelectorAll('.chart-pane-secondary'));
+    const removePanelButton = document.getElementById('remove-chart-panel');
+    const addPanelButton = document.getElementById('add-chart-panel');
     const chartLayout = document.querySelector('.chart-layout');
     const sidebarToggle = document.getElementById('sidebar-toggle');
     sidebarToggle.addEventListener('click', function () {
@@ -105,12 +104,12 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
     const indicatorPaneHost = document.getElementById('indicator-pane-host');
     document.querySelector('.indicators-wrap').hidden = false;
     document.getElementById('scale-mode-toggle').hidden = false;
-    document.querySelector('.chart-layout-toggle').hidden = false;
+    document.querySelector('.chart-panel-controls').hidden = false;
     const scaleModeButton = document.getElementById('scale-mode-toggle');
     let selectedTimeframe = '1m';
-    let secondaryTimeframe = '5m';
-    let focusedPane = 'primary';
-    function focusedTimeframe() { return focusedPane === 'secondary' ? secondaryTimeframe : selectedTimeframe; }
+    let chartPanels = [];
+    let focusedPane = 0;
+    function focusedTimeframe() { return focusedPane === 0 ? selectedTimeframe : chartPanels[focusedPane - 1]?.timeframe || selectedTimeframe; }
     function syncTimeframeButtons() {
         const activeTimeframe = focusedTimeframe();
         timeframeButtons.forEach(function (button) {
@@ -121,11 +120,11 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
     }
     function focusChartPane(pane) {
         focusedPane = pane;
-        chartStage.classList.toggle('is-focused', pane === 'primary');
-        secondaryPane.classList.toggle('is-focused', pane === 'secondary');
+        primaryPane.classList.toggle('is-focused', pane === 0);
+        secondaryPanes.forEach(function (element, index) { element.classList.toggle('is-focused', pane === index + 1); });
         syncTimeframeButtons();
     }
-    focusChartPane('primary');
+    focusChartPane(0);
     const settingsButton = document.getElementById('settings-button');
     const settingsMenu = document.getElementById('settings-menu');
     const spreadInput = document.getElementById('pair-spread');
@@ -337,10 +336,6 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
     });
     let accountView = 'positions';
     let candlesticks = null;
-    let secondaryChart = null;
-    let secondaryCandlesticks = null;
-    let secondaryVisibleCandles = [];
-    let secondaryDatasetKey = '';
     let syncingCrosshair = false;
     let indicatorConfigurations = [];
     const indicatorVisuals = new Map();
@@ -722,11 +717,12 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
     });
     timeframeButtons.forEach(function (button) {
         button.addEventListener('click', function () {
-            if (focusedPane === 'secondary') {
-                if (button.dataset.timeframe === secondaryTimeframe) return;
-                secondaryTimeframe = button.dataset.timeframe;
-                secondaryTimeframeInput.value = secondaryTimeframe;
-                saveSecondaryTimeframe();
+            if (focusedPane > 0) {
+                const panel = chartPanels[focusedPane - 1];
+                if (!panel || button.dataset.timeframe === panel.timeframe) return;
+                panel.timeframe = button.dataset.timeframe;
+                panel.input.value = panel.timeframe;
+                savePanelTimeframe(panel);
                 syncTimeframeButtons();
                 renderSecondaryPane(true);
                 return;
@@ -1308,89 +1304,91 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
     function applyChartTheme() {
         const c=activeAppearance.colors;
         chart.applyOptions({ layout:{background:{color:c.chartBg},textColor:c.sidebarText}, grid:{vertLines:{color:c.grid},horzLines:{color:c.grid}}, crosshair:{vertLine:{color:c.cursor},horzLine:{color:c.cursor}}, rightPriceScale:{borderColor:c.grid}, timeScale:{borderColor:c.grid} });
-        if (secondaryChart) secondaryChart.applyOptions({ layout:{background:{color:c.chartBg},textColor:c.sidebarText}, grid:{vertLines:{color:c.grid},horzLines:{color:c.grid}}, crosshair:{vertLine:{color:c.cursor},horzLine:{color:c.cursor}}, rightPriceScale:{borderColor:c.grid}, timeScale:{borderColor:c.grid} });
+        chartPanels.forEach(function (panel) { panel.chart.applyOptions({ layout:{background:{color:c.chartBg},textColor:c.sidebarText}, grid:{vertLines:{color:c.grid},horzLines:{color:c.grid}}, crosshair:{vertLine:{color:c.cursor},horzLine:{color:c.cursor}}, rightPriceScale:{borderColor:c.grid}, timeScale:{borderColor:c.grid} }); });
     }
     applyChartTheme();
     candlesticks = chart.addCandlestickSeries({ priceFormat: { type: 'price', precision: 6, minMove: 0.000001 } });
-    function secondaryTimeframeKey() { return 'chart-secondary-timeframe-v1:' + pairSymbol; }
+    function panelTimeframeKey(panel) {
+        return panel.index === 1
+            ? 'chart-secondary-timeframe-v1:' + pairSymbol
+            : 'chart-panel-timeframe-v1:' + panel.index + ':' + pairSymbol;
+    }
     function loadSecondaryTimeframe() {
-        try {
-            const saved = localStorage.getItem(secondaryTimeframeKey());
-            if (timeframeButtons.some(button => button.dataset.timeframe === saved)) secondaryTimeframe = saved;
-        } catch (_) {}
-        secondaryTimeframeInput.value = secondaryTimeframe;
-    }
-    function saveSecondaryTimeframe() {
-        try { localStorage.setItem(secondaryTimeframeKey(), secondaryTimeframe); } catch (_) {}
-    }
-    loadSecondaryTimeframe();
-    secondaryChart = LightweightCharts.createChart(secondaryChartContainer, {
-        width: Math.max(1, secondaryChartContainer.clientWidth), height: Math.max(1, secondaryChartContainer.clientHeight),
-        layout: { background: { color: activeAppearance.colors.chartBg }, textColor: activeAppearance.colors.sidebarText },
-        grid: { vertLines: { color: activeAppearance.colors.grid }, horzLines: { color: activeAppearance.colors.grid } },
-        crosshair: { mode: LightweightCharts.CrosshairMode.Normal,
-            vertLine: { color: activeAppearance.colors.cursor, width: 1, style: LightweightCharts.LineStyle.Dotted },
-            horzLine: { color: activeAppearance.colors.cursor, width: 1, style: LightweightCharts.LineStyle.Dotted } },
-        timeScale: { timeVisible: true, secondsVisible: false, borderColor: activeAppearance.colors.grid },
-        rightPriceScale: { borderColor: activeAppearance.colors.grid },
-    });
-    secondaryCandlesticks = secondaryChart.addCandlestickSeries({ priceFormat: { type: 'price', precision: 6, minMove: 0.000001 } });
-    let splitRatio = 60;
-    try { const saved = Number(localStorage.getItem('chart-split-ratio-v1')); if (Number.isFinite(saved) && saved >= 25 && saved <= 75) splitRatio = saved; } catch (_) {}
-    document.querySelector('.chart-stage').style.setProperty('--split-left', splitRatio + '%');
-    chartSplitter.setAttribute('aria-valuenow', String(splitRatio));
-    function setChartLayout(layout) {
-        const split = layout === 'split';
-        document.querySelector('.chart-stage').classList.toggle('is-split', split);
-        secondaryPane.hidden = !split; chartSplitter.hidden = !split;
-        chartLayoutButtons.forEach(button => {
-            const active = button.dataset.chartLayout === layout;
-            button.setAttribute('aria-pressed', String(active));
+        chartPanels.forEach(function (panel) {
+            try {
+                const saved = localStorage.getItem(panelTimeframeKey(panel));
+                if (timeframeButtons.some(button => button.dataset.timeframe === saved)) panel.timeframe = saved;
+            } catch (_) {}
+            panel.input.value = panel.timeframe;
         });
-        try { localStorage.setItem('chart-layout-v1', layout); } catch (_) {}
-        if (split) renderSecondaryPane(true);
-        requestAnimationFrame(() => { chart.resize(container.clientWidth, container.clientHeight); resizeSecondaryChart(); resizeIndicatorCharts(); });
     }
-    chartLayoutButtons.forEach(button => button.addEventListener('click', () => setChartLayout(button.dataset.chartLayout)));
-    let splitterStart = null;
-    chartSplitter.addEventListener('pointerdown', event => {
-        splitterStart = { x: event.clientX, width: document.querySelector('.chart-stage').clientWidth,
-            left: chartStage.getBoundingClientRect().width };
-        chartSplitter.setPointerCapture(event.pointerId); event.preventDefault();
+    function savePanelTimeframe(panel) {
+        try { localStorage.setItem(panelTimeframeKey(panel), panel.timeframe); } catch (_) {}
+    }
+    secondaryPanes.forEach(function (pane, index) {
+        const panel = {
+            index: index + 1,
+            pane: pane,
+            input: pane.querySelector('.panel-timeframe'),
+            container: pane.querySelector('.panel-chart-container'),
+            timeframe: '5m',
+            visibleCandles: [],
+            datasetKey: '',
+        };
+        panel.chart = LightweightCharts.createChart(panel.container, {
+            width: Math.max(1, panel.container.clientWidth), height: Math.max(1, panel.container.clientHeight),
+            layout: { background: { color: activeAppearance.colors.chartBg }, textColor: activeAppearance.colors.sidebarText },
+            grid: { vertLines: { color: activeAppearance.colors.grid }, horzLines: { color: activeAppearance.colors.grid } },
+            crosshair: { mode: LightweightCharts.CrosshairMode.Normal,
+                vertLine: { color: activeAppearance.colors.cursor, width: 1, style: LightweightCharts.LineStyle.Dotted },
+                horzLine: { color: activeAppearance.colors.cursor, width: 1, style: LightweightCharts.LineStyle.Dotted } },
+            timeScale: { timeVisible: true, secondsVisible: false, borderColor: activeAppearance.colors.grid },
+            rightPriceScale: { borderColor: activeAppearance.colors.grid },
+        });
+        panel.series = panel.chart.addCandlestickSeries({ priceFormat: { type: 'price', precision: 6, minMove: 0.000001 } });
+        chartPanels.push(panel);
+        panel.input.addEventListener('change', function () {
+            focusChartPane(panel.index);
+            panel.timeframe = panel.input.value;
+            savePanelTimeframe(panel);
+            syncTimeframeButtons();
+            renderSecondaryPane(true);
+        });
+        pane.addEventListener('pointerdown', function () { focusChartPane(panel.index); });
+        pane.addEventListener('focusin', function () { focusChartPane(panel.index); });
     });
-    chartSplitter.addEventListener('pointermove', event => {
-        if (!splitterStart) return;
-        const ratio = Math.max(25, Math.min(75, (splitterStart.left + event.clientX - splitterStart.x) / splitterStart.width * 100));
-        document.querySelector('.chart-stage').style.setProperty('--split-left', ratio + '%');
-        chartSplitter.setAttribute('aria-valuenow', String(Math.round(ratio)));
-        splitRatio = ratio; try { localStorage.setItem('chart-split-ratio-v1', String(Math.round(ratio))); } catch (_) {}
-        resizeSecondaryChart();
+    loadSecondaryTimeframe();
+    function setPanelCount(count) {
+        panelCount = Math.max(1, Math.min(4, count));
+        chartStage.classList.remove('panel-count-1', 'panel-count-2', 'panel-count-3', 'panel-count-4');
+        chartStage.classList.add('panel-count-' + panelCount);
+        chartPanels.forEach(function (panel) { panel.pane.hidden = panel.index >= panelCount; });
+        removePanelButton.disabled = panelCount === 1;
+        addPanelButton.disabled = panelCount === 4;
+        try { localStorage.setItem('chart-panel-count-v1', String(panelCount)); } catch (_) {}
+        if (focusedPane >= panelCount) focusChartPane(0);
+        renderSecondaryPane(true);
+        requestAnimationFrame(function () {
+            chart.resize(container.clientWidth, container.clientHeight);
+            resizePanelCharts();
+            resizeIndicatorCharts();
+        });
+    }
+    removePanelButton.addEventListener('click', function () { setPanelCount(panelCount - 1); });
+    addPanelButton.addEventListener('click', function () {
+        setPanelCount(panelCount + 1);
+        focusChartPane(panelCount - 1);
     });
-    function finishSplitterDrag() { splitterStart = null; }
-    chartSplitter.addEventListener('pointerup', finishSplitterDrag);
-    chartSplitter.addEventListener('pointercancel', finishSplitterDrag);
-    chartSplitter.addEventListener('keydown', event => {
-        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-        event.preventDefault();
-        const current = Number(chartSplitter.getAttribute('aria-valuenow')) || 60;
-        const ratio = Math.max(25, Math.min(75, current + (event.key === 'ArrowRight' ? 3 : -3)));
-        document.querySelector('.chart-stage').style.setProperty('--split-left', ratio + '%');
-        chartSplitter.setAttribute('aria-valuenow', String(ratio));
-        splitRatio = ratio; try { localStorage.setItem('chart-split-ratio-v1', String(ratio)); } catch (_) {}
-        resizeSecondaryChart();
-    });
-    secondaryTimeframeInput.addEventListener('change', () => {
-        focusChartPane('secondary');
-        secondaryTimeframe = secondaryTimeframeInput.value; saveSecondaryTimeframe(); renderSecondaryPane(true);
-        syncTimeframeButtons();
-    });
-    chartStage.addEventListener('pointerdown', () => focusChartPane('primary'));
-    chartStage.addEventListener('focusin', () => focusChartPane('primary'));
-    secondaryPane.addEventListener('pointerdown', () => focusChartPane('secondary'));
-    secondaryPane.addEventListener('focusin', () => focusChartPane('secondary'));
-    let savedChartLayout = 'single';
-    try { savedChartLayout = localStorage.getItem('chart-layout-v1') === 'split' ? 'split' : 'single'; } catch (_) {}
-    setChartLayout(savedChartLayout);
+    primaryPane.addEventListener('pointerdown', function () { focusChartPane(0); });
+    primaryPane.addEventListener('focusin', function () { focusChartPane(0); });
+    let panelCount = 1;
+    try {
+        const stored = Number(localStorage.getItem('chart-panel-count-v1'));
+        panelCount = Number.isInteger(stored) && stored >= 1 && stored <= 4
+            ? stored
+            : localStorage.getItem('chart-layout-v1') === 'split' ? 2 : 1;
+    } catch (_) {}
+    setPanelCount(panelCount);
     window.drawingChartIntegration = { chart: chart, series: candlesticks, container: container, get symbol() { return pairSymbol; },
         isLogScale: function () { return logarithmicScale; },
         accountBalance: function () { return account.balance; }, currentPrice: latestPrice,
@@ -1417,7 +1415,7 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
     function applyCandleTheme() {
         const colors = activeAppearance.colors;
         candlesticks.applyOptions({ upColor: colors.candleUp, borderUpColor: colors.candleUp, wickUpColor: colors.candleUp, downColor: colors.candleDown, borderDownColor: colors.candleDown, wickDownColor: colors.candleDown });
-        if (secondaryCandlesticks) secondaryCandlesticks.applyOptions({ upColor: colors.candleUp, borderUpColor: colors.candleUp, wickUpColor: colors.candleUp, downColor: colors.candleDown, borderDownColor: colors.candleDown, wickDownColor: colors.candleDown });
+        chartPanels.forEach(function (panel) { panel.series.applyOptions({ upColor: colors.candleUp, borderUpColor: colors.candleUp, wickUpColor: colors.candleUp, downColor: colors.candleDown, borderDownColor: colors.candleDown, wickDownColor: colors.candleDown }); });
     }
     applyCandleTheme();
     const indicatorDefaults = {
@@ -1605,12 +1603,14 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
     applyChartTheme();
     (function overlayLoop() { syncOverlays(); requestAnimationFrame(overlayLoop); }());
     chart.subscribeCrosshairMove(function (param) {
-        syncSecondaryCrosshair(param);
+        syncCrosshairToPanels(param, 0);
         const point = param && param.point;
         if (!point || point.y < 0 || point.y > container.clientHeight || !visibleCandleCount) { positionLimitAdd(null); return; }
         positionLimitAdd(point.y, candlesticks.coordinateToPrice(point.y));
     });
-    secondaryChart.subscribeCrosshairMove(syncPrimaryCrosshair);
+    chartPanels.forEach(function (panel) {
+        panel.chart.subscribeCrosshairMove(function (param) { syncCrosshairToPanels(param, panel.index); });
+    });
 
     function buildTimeframeCandles(timeframe) {
         return aggregateCandles(allCandles, timeframe);
@@ -1646,21 +1646,25 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
     }
 
     function renderSecondaryPane() {
-        if (!secondaryChart || !secondaryCandlesticks) return;
         const datasetKey = pairSymbol + ':' + (window.drawingDatasetKey || '');
-        const datasetChanged = secondaryDatasetKey !== datasetKey;
-        const previousRange = datasetChanged ? null : secondaryChart.timeScale().getVisibleRange();
-        secondaryVisibleCandles = aggregateCandles(allCandles, secondaryTimeframe, visibleCandleCount);
-        secondaryCandlesticks.setData(secondaryVisibleCandles);
-        if (previousRange) { try { secondaryChart.timeScale().setVisibleRange(previousRange); } catch (_) {} }
-        else if (secondaryVisibleCandles.length) secondaryChart.timeScale().fitContent();
-        secondaryDatasetKey = datasetKey;
+        chartPanels.forEach(function (panel) {
+            if (panel.index >= panelCount) return;
+            const datasetChanged = panel.datasetKey !== datasetKey;
+            const previousRange = datasetChanged ? null : panel.chart.timeScale().getVisibleRange();
+            panel.visibleCandles = aggregateCandles(allCandles, panel.timeframe, visibleCandleCount);
+            panel.series.setData(panel.visibleCandles);
+            if (previousRange) { try { panel.chart.timeScale().setVisibleRange(previousRange); } catch (_) {} }
+            else if (panel.visibleCandles.length) panel.chart.timeScale().fitContent();
+            panel.datasetKey = datasetKey;
+        });
     }
 
-    function resizeSecondaryChart() {
-        if (secondaryChart && secondaryChartContainer.clientWidth > 0 && secondaryChartContainer.clientHeight > 0) {
-            secondaryChart.resize(secondaryChartContainer.clientWidth, secondaryChartContainer.clientHeight);
-        }
+    function resizePanelCharts() {
+        chartPanels.forEach(function (panel) {
+            if (panel.index < panelCount && panel.container.clientWidth > 0 && panel.container.clientHeight > 0) {
+                panel.chart.resize(panel.container.clientWidth, panel.container.clientHeight);
+            }
+        });
     }
 
     function timestampSeconds(time) {
@@ -1675,28 +1679,25 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
         return candles[low] && candles[low].time === time ? candles[low] : null;
     }
 
-    function syncSecondaryCrosshair(param) {
-        if (!secondaryChart || !secondaryCandlesticks || syncingCrosshair) return;
+    function syncCrosshairToPanels(param, sourceIndex) {
+        if (syncingCrosshair) return;
         const timestamp = timestampSeconds(param && param.time);
-        const targetTime = Number.isFinite(timestamp) ? bucketStartSeconds(timestamp, secondaryTimeframe) : null;
-        const candle = targetTime === null ? null : findCandleAtTime(secondaryVisibleCandles, targetTime);
+        if (!Number.isFinite(timestamp)) return;
         syncingCrosshair = true;
         try {
-            if (candle) secondaryChart.setCrosshairPosition(candle.close, candle.time, secondaryCandlesticks);
-            else secondaryChart.clearCrosshairPosition();
-        } catch (_) {}
-        syncingCrosshair = false;
-    }
-
-    function syncPrimaryCrosshair(param) {
-        if (!secondaryChart || syncingCrosshair) return;
-        const timestamp = timestampSeconds(param && param.time);
-        const targetTime = Number.isFinite(timestamp) ? bucketStartSeconds(timestamp, selectedTimeframe) : null;
-        const candle = targetTime === null ? null : findCandleAtTime(visibleChartCandles, targetTime);
-        syncingCrosshair = true;
-        try {
-            if (candle) chart.setCrosshairPosition(candle.close, candle.time, candlesticks);
-            else chart.clearCrosshairPosition();
+            if (sourceIndex !== 0) {
+                const primaryTime = bucketStartSeconds(timestamp, selectedTimeframe);
+                const primaryCandle = findCandleAtTime(visibleChartCandles, primaryTime);
+                if (primaryCandle) chart.setCrosshairPosition(primaryCandle.close, primaryCandle.time, candlesticks);
+                else chart.clearCrosshairPosition();
+            }
+            chartPanels.forEach(function (panel) {
+                if (panel.index >= panelCount || panel.index === sourceIndex) return;
+                const targetTime = bucketStartSeconds(timestamp, panel.timeframe);
+                const candle = findCandleAtTime(panel.visibleCandles, targetTime);
+                if (candle) panel.chart.setCrosshairPosition(candle.close, candle.time, panel.series);
+                else panel.chart.clearCrosshairPosition();
+            });
         } catch (_) {}
         syncingCrosshair = false;
     }
@@ -1839,12 +1840,12 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
 
     function resizeChart() {
         chart.resize(container.clientWidth, container.clientHeight);
-        resizeSecondaryChart();
+        resizePanelCharts();
         resizeIndicatorCharts();
     }
 
     new ResizeObserver(resizeChart).observe(container);
-    new ResizeObserver(resizeSecondaryChart).observe(secondaryChartContainer);
+    chartPanels.forEach(function (panel) { new ResizeObserver(resizePanelCharts).observe(panel.container); });
     window.addEventListener('resize', resizeChart);
     window.setInterval(function () { if (account.positions.length) renderAccount(); }, 1000);
 
