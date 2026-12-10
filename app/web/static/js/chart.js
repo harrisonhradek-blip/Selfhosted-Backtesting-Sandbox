@@ -2,7 +2,9 @@
 import { ExecutionEngine, quoteToUsd, DEFAULT_EXECUTION_SETTINGS } from './execution/engine.js';
 import { calculateIndicator } from './indicators.js';
 import { aggregateCandles, bucketStartSeconds } from './timeframe-view.js';
+import { FOREX_SYMBOLS, searchInstrumentGroups } from './instrument-search.js';
 const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r => r.json())).presets;
+const FUTURES_CATALOG = await fetch('/api/instruments').then(r => r.ok ? r.json() : { futures: [] }).then(data => data.futures || []).catch(() => []);
 (function () {
     const container = document.getElementById('chart-container');
     const form = document.getElementById('chart-controls');
@@ -354,7 +356,8 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
     const toastQueue = [];
     let pair = 'EUR/USD';
     let pairSymbol = 'EURUSD';
-    const pairCatalog = ['EURUSD','GBPUSD','USDJPY','USDCHF','USDCAD','AUDUSD','NZDUSD','EURGBP','EURJPY','EURCHF','EURCAD','EURAUD','EURNZD','GBPJPY','GBPCHF','GBPCAD','GBPAUD','GBPNZD','AUDJPY','AUDCAD','AUDCHF','AUDNZD','CADJPY','CADCHF','CHFJPY','NZDJPY','NZDCAD','NZDCHF'];
+    const pairCatalog = FOREX_SYMBOLS;
+    const futuresBySymbol = Object.fromEntries(FUTURES_CATALOG.map(function (item) { return [item.symbol, item]; }));
     const pairSearch = document.getElementById('pair-search-input');
     const pairPopover = document.getElementById('pair-search-popover');
     const pairResults = document.getElementById('pair-search-results');
@@ -370,32 +373,44 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
     pairHistory = ['EURUSD'].concat(pairHistory.filter(function (symbol) { return symbol !== 'EURUSD'; })).slice(0, 8);
     const pairState = {};
     let pendingPairCancelSymbol = null;
-    function pairLabel(symbol) { return symbol.slice(0, 3) + '/' + symbol.slice(3); }
+    function pairLabel(symbol) { return symbol.length === 6 ? symbol.slice(0, 3) + '/' + symbol.slice(3) : symbol; }
     const currencyNames = { EUR: 'Euro', GBP: 'British Pound', USD: 'U.S. Dollar', JPY: 'Japanese Yen', CHF: 'Swiss Franc', CAD: 'Canadian Dollar', AUD: 'Australian Dollar', NZD: 'New Zealand Dollar' };
     const currencyFlags = { EUR: 'eu', GBP: 'gb', USD: 'us', JPY: 'jp', CHF: 'ch', CAD: 'ca', AUD: 'au', NZD: 'nz' };
-    function pairLongLabel(symbol) { return currencyNames[symbol.slice(0, 3)] + ' / ' + currencyNames[symbol.slice(3)]; }
+    function pairLongLabel(symbol) { const future = futuresBySymbol[symbol]; return future ? future.display_note : currencyNames[symbol.slice(0, 3)] + ' / ' + currencyNames[symbol.slice(3)]; }
     function updatePairTitle() {
         chartPairName.textContent = pairLongLabel(pairSymbol);
         chartPairFlags.replaceChildren();
+        if (pairSymbol.length !== 6) return;
         [pairSymbol.slice(0, 3), pairSymbol.slice(3)].forEach(function (currency) {
             const flag = document.createElement('img'); flag.className = 'pair-flag'; flag.src = '/static/flags/' + currencyFlags[currency] + '.svg'; flag.alt = ''; flag.title = currencyNames[currency]; chartPairFlags.appendChild(flag);
         });
     }
     function renderPairHistory() {
         pairHistoryList.replaceChildren();
-        pairHistory.filter(function (symbol) { return pairCatalog.includes(symbol); }).forEach(function (symbol) {
+        pairHistory.filter(function (symbol) { return pairCatalog.includes(symbol) || !!futuresBySymbol[symbol]; }).forEach(function (symbol) {
             const button = document.createElement('button'); button.type = 'button'; button.className = 'pair-history-item'; button.textContent = pairLabel(symbol);
             button.addEventListener('click', function () { selectPair(symbol); }); pairHistoryList.appendChild(button);
         });
-        if (!pairHistoryList.children.length) { const empty = document.createElement('p'); empty.className = 'pair-history-empty'; empty.textContent = 'Pairs you open will appear here'; pairHistoryList.appendChild(empty); }
+        if (!pairHistoryList.children.length) { const empty = document.createElement('p'); empty.className = 'pair-history-empty'; empty.textContent = 'Instruments you open will appear here'; pairHistoryList.appendChild(empty); }
     }
     function renderPairResults(query) {
         pairResults.replaceChildren();
-        const matches = pairCatalog.filter(function (symbol) { return !query || symbol.includes(query.replace('/', '')); }).slice(0, 12);
-        matches.forEach(function (symbol) {
-            const button = document.createElement('button'); button.type = 'button'; button.className = 'pair-result'; button.setAttribute('role', 'option');
-            button.innerHTML = '<span class="pair-result-name"><span class="pair-flags" aria-hidden="true"><img class="pair-flag" src="/static/flags/' + currencyFlags[symbol.slice(0, 3)] + '.svg" alt=""><img class="pair-flag" src="/static/flags/' + currencyFlags[symbol.slice(3)] + '.svg" alt=""></span>' + pairLabel(symbol) + '</span><span class="pair-result-action"><span>load new pair</span><b aria-hidden="true">→</b></span>';
-            button.addEventListener('click', function () { selectPair(symbol); }); pairResults.appendChild(button);
+        searchInstrumentGroups(query, FUTURES_CATALOG).forEach(function (group) {
+            const heading = document.createElement('h2'); heading.className = 'pair-search-section';
+            if (group.name === 'Futures') { const sectionIcon = document.createElement('img'); sectionIcon.className = 'pair-search-section-icon'; sectionIcon.src = '/static/icons/futures/fallback.svg'; sectionIcon.alt = ''; heading.appendChild(sectionIcon); }
+            const sectionTitle = document.createElement('span'); sectionTitle.textContent = group.name; heading.appendChild(sectionTitle); pairResults.appendChild(heading);
+            group.items.slice(0, 12).forEach(function (item) {
+                const symbol = item.symbol;
+                const button = document.createElement('button'); button.type = 'button'; button.className = 'pair-result'; button.setAttribute('role', 'option'); button.dataset.symbol = symbol;
+                const icon = item.type === 'future' ? (item.icon || '/static/icons/futures/fallback.svg') : null;
+                const iconMarkup = icon ? '<img class="instrument-icon" src="' + icon + '" alt="">' : '<span class="pair-flags" aria-hidden="true"><img class="pair-flag" src="/static/flags/' + currencyFlags[symbol.slice(0, 3)] + '.svg" alt=""><img class="pair-flag" src="/static/flags/' + currencyFlags[symbol.slice(3)] + '.svg" alt=""></span>';
+                const displaySymbol = item.type === 'future' ? symbol : pairLabel(symbol);
+                const name = item.type === 'future' ? item.name : pairLongLabel(symbol);
+                const note = item.type === 'future' ? '<small class="pair-result-note">' + item.display_note + '</small>' : '';
+                const tag = item.type === 'future' ? (item.exchange || 'Futures') : 'Forex';
+                button.innerHTML = '<span class="pair-result-main"><span class="pair-result-name">' + iconMarkup + '<b>' + displaySymbol + '</b><span>' + name + '</span></span>' + note + '</span><span class="pair-result-tag">' + tag + '</span>';
+                button.addEventListener('click', function () { selectPair(symbol); }); pairResults.appendChild(button);
+            });
         });
         pairPopover.hidden = false; pairSearch.setAttribute('aria-expanded', 'true');
         requestAnimationFrame(function () { pairPopover.classList.add('is-open'); });
@@ -432,6 +447,29 @@ const EXECUTION_PRESETS = (await fetch('/static/execution-presets.json').then(r 
     }
     pairSearch.addEventListener('focus', function () { renderPairResults(pairSearch.value.trim().toUpperCase()); renderPairHistory(); });
     pairSearch.addEventListener('input', function () { renderPairResults(pairSearch.value.trim().toUpperCase()); });
+    pairSearch.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') { closePairSearch(); return; }
+        const options = Array.from(pairResults.querySelectorAll('.pair-result'));
+        if (!options.length) return;
+        const active = options.indexOf(document.activeElement);
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            const next = active < 0 ? (event.key === 'ArrowDown' ? 0 : options.length - 1) : (active + (event.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length;
+            options[next].focus();
+        } else if (event.key === 'Enter' && active >= 0) {
+            event.preventDefault(); options[active].click();
+        }
+    });
+    pairResults.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') { event.preventDefault(); closePairSearch(); pairSearch.focus(); return; }
+        const options = Array.from(pairResults.querySelectorAll('.pair-result'));
+        const active = options.indexOf(document.activeElement);
+        if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && options.length) {
+            event.preventDefault();
+            const next = active < 0 ? (event.key === 'ArrowDown' ? 0 : options.length - 1) : (active + (event.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length;
+            options[next].focus();
+        }
+    });
     document.addEventListener('click', function (event) { if (!event.target.closest('#pair-search-wrap')) closePairSearch(); });
     renderPairHistory();
     updatePairTitle();

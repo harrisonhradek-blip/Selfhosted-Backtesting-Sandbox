@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>P&amp;L Calendar · Trading Sandbox</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='journal.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='pnl-calendar.css') }}">
+</head>
+<body class="journal-page pnl-calendar-page">
+    <header class="journal-header"><a href="/" class="journal-brand">Trading Sandbox</a><nav class="calendar-nav"><a href="/">Chart</a><a href="/journal">Journal</a></nav></header>
+    <main class="calendar-main">
+        <section class="calendar-panel" aria-labelledby="calendar-title">
+            <header class="calendar-toolbar">
+                <div><p class="eyebrow">PERFORMANCE</p><h1 id="calendar-title">P&amp;L Calendar</h1></div>
+                <div class="calendar-controls">
+                    <label class="calendar-pair-label">Pair<select id="calendar-pair"><option value="all">All pairs · USD</option></select></label>
+                    <div class="month-control"><button id="month-prev" aria-label="Previous month">‹</button><h2 id="month-label" aria-live="polite"></h2><button id="month-next" aria-label="Next month">›</button></div>
+                    <a class="calendar-export" href="/journal" aria-label="Open trade journal">↗</a>
+                </div>
+            </header>
+            <section class="calendar-summary" aria-live="polite"><div><span class="summary-label">MONTH NET P&amp;L</span><strong id="month-total">$0.00</strong></div><div class="summary-meta"><span id="month-active">0 active days</span><span id="month-trades">0 closed trades</span></div><div class="summary-bar"><span id="summary-fill"></span></div></section>
+            <div class="weekday-row" aria-hidden="true"><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span></div>
+            <section id="calendar-grid" class="calendar-grid" aria-label="Daily realized profit and loss"></section>
+            <footer class="calendar-footer"><span id="current-streak">Current green streak <strong>0 days</strong></span><span id="best-streak">Best streak <strong>0 days</strong></span><span id="all-time-active">All time <strong>0 active days</strong></span></footer>
+        </section>
+        <p id="calendar-empty" class="calendar-empty" hidden>No closed trades yet. Close a trade and it will appear here.</p>
+    </main>
+    <script src="{{ url_for('static', filename='js/trade-data.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/pnl-calendar.js') }}"></script>
+</body>
+</html>

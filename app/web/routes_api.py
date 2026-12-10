@@ -2,8 +2,8 @@ from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify, request
 
-from app.data.store import load_candles, missing_months
-from app.data.fetch_dukascopy import download_range
+from app.data.futures import get_futures, get_future
+from app.data.providers import PROVIDERS
 from app.data.timeframes import TIMEFRAMES
 import math
 
@@ -11,6 +11,7 @@ bp = Blueprint("api", __name__)
 # Two calendar years of EUR/USD minute data are roughly 750k market minutes.
 MAX_CANDLES = 1_000_000
 SUPPORTED_SYMBOLS = {"EURUSD", "GBPUSD", "USDJPY", "USDCHF", "USDCAD", "AUDUSD", "NZDUSD", "EURGBP", "EURJPY", "EURCHF", "EURCAD", "EURAUD", "EURNZD", "GBPJPY", "GBPCHF", "GBPCAD", "GBPAUD", "GBPNZD", "AUDJPY", "AUDCAD", "AUDCHF", "AUDNZD", "CADJPY", "CADCHF", "CHFJPY", "NZDJPY", "NZDCAD", "NZDCHF"}
+SUPPORTED_INSTRUMENTS = SUPPORTED_SYMBOLS | {item["symbol"] for item in get_futures()}
 
 
 def _error(code: str, message: str, status: int):
@@ -44,7 +45,7 @@ def validate_execution_settings():
         return _error("invalid_end_of_data", "End of data behavior is invalid.", 400)
 
     spread = settings.get("spread", {})
-    if not isinstance(spread, dict) or any(key not in SUPPORTED_SYMBOLS or not _bounded_number(value, 0, 100) for key, value in spread.items()):
+    if not isinstance(spread, dict) or any(key not in SUPPORTED_INSTRUMENTS or not _bounded_number(value, 0, 100) for key, value in spread.items()):
         return _error("invalid_spread", "Spread entries must use supported pairs and finite nonnegative values.", 400)
     return jsonify({"valid": True})
 
@@ -57,11 +58,22 @@ def _integer_between(value, minimum, maximum):
     return isinstance(value, int) and not isinstance(value, bool) and minimum <= value <= maximum
 
 
+@bp.get("/api/instruments")
+def instruments():
+    return jsonify({"futures": get_futures()})
+
+
 @bp.get("/api/candles")
 def candles():
     symbol = request.args.get("symbol", "EURUSD").upper()
-    if symbol not in SUPPORTED_SYMBOLS:
-        return _error("unsupported_symbol", "Unsupported currency pair.", 400)
+    future = get_future(symbol)
+    if symbol not in SUPPORTED_SYMBOLS and future is None:
+        return _error("unsupported_symbol", "Unsupported instrument.", 400)
+    data_source = future["data_source"] if future else symbol
+    provider_name = future.get("provider", "dukascopy") if future else "dukascopy"
+    provider = PROVIDERS.get(provider_name)
+    if provider is None:
+        return _error("unsupported_data_source", f"No candle provider is configured for {provider_name}.", 501)
 
     timeframe = request.args.get("tf", "1m")
     if timeframe not in TIMEFRAMES:
@@ -81,25 +93,18 @@ def candles():
     if start >= end:
         return _error("invalid_range", "Start must be before end.", 400)
 
-    unavailable = missing_months(start, end, symbol=symbol)
-    if unavailable:
-        try:
-            # Downloads are stored by calendar month; load_candles below trims
-            # the result to the exact start/end window selected in the page.
-            download_range(start, end, symbol=symbol)
-        except Exception as exc:
-            return _error("download_failed", f"Could not download candle data: {exc}", 502)
-
-        unavailable = missing_months(start, end, symbol=symbol)
-        if unavailable:
-            return _error("data_unavailable", f"Missing data for months: {', '.join(unavailable)}.", 404)
-
-    result = load_candles(start, end, timeframe=timeframe, symbol=symbol)
+    try:
+        result = provider.get_candles(data_source, timeframe, start, end)
+    except LookupError as exc:
+        return _error("data_unavailable", str(exc), 404)
+    except Exception as exc:
+        return _error("download_failed", f"Could not download candle data: {exc}", 502)
     if len(result) > MAX_CANDLES:
         return _error("range_too_large", f"Range exceeds the {MAX_CANDLES:,} candle limit.", 413)
 
     return jsonify({
         "symbol": symbol,
+        "data_source": data_source,
         "start": start_text,
         "end": end_text,
         "count": len(result),
